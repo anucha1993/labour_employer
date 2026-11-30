@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\AdminApi;
 use App\Services\AdminApiException;
 use App\Services\EmployerSession;
+use App\Services\TicketBadge;
 use Illuminate\Http\Request;
 
 /**
@@ -19,7 +20,7 @@ class TicketController extends Controller
 
     public const MIMES = 'pdf,jpg,jpeg,png,webp,xlsx,xls,docx,doc';
 
-    public function __construct(private readonly AdminApi $api, private readonly EmployerSession $employer)
+    public function __construct(private readonly AdminApi $api, private readonly EmployerSession $employer, private readonly TicketBadge $badge)
     {
     }
 
@@ -86,6 +87,7 @@ class TicketController extends Controller
         return $this->guarded(function () use ($id) {
             $t = $this->api->ticket($this->employer->token(), $id);
             abort_unless($t, 404);
+            $this->badge->forget(); // the admin marked the staff reply as read
 
             return view('tickets.show', ['t' => $t]);
         });

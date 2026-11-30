@@ -309,6 +309,11 @@ class AdminApi
         return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/tickets', $filters));
     }
 
+    public function ticketsUnread(string $token): int
+    {
+        return (int) ($this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/tickets/unread'))['count'] ?? 0);
+    }
+
     public function ticketMeta(string $token): array
     {
         return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/tickets/meta'));

@@ -72,6 +72,7 @@ class EmployerPortalTest extends TestCase
         Http::fake(array_replace([
             self::ADMIN . '/api/portal/employer/login' => Http::response($this->loginResponse()),
             self::ADMIN . '/api/portal/employer/dashboard' => Http::response($this->dashboard()),
+            self::ADMIN . '/api/portal/employer/tickets/unread' => Http::response(['ok' => true, 'count' => 0]),
             self::ADMIN . '/api/portal/employer/workers?*' => Http::response(['ok' => true, 'total' => 1, 'page' => 1, 'per_page' => 25, 'last_page' => 1, 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15], 'facets' => ['nationalities' => [['code' => 'myanmar', 'name' => 'พม่า', 'count' => 9], ['code' => 'lao', 'name' => 'ลาว', 'count' => 2]], 'status_counts' => ['job' => 10, 'resign' => 1, 'escape' => 0, 'all' => 11], 'date_fields' => ['visa_end' => 'วันหมดอายุวีซ่า', 'job_start' => 'วันที่เริ่มงาน']], 'workers' => [$this->workerRow()]]),
             self::ADMIN . '/api/portal/employer/workers/7/documents/12/link' => Http::response(['ok' => true, 'key' => '12', 'name' => 'Passport', 'file_name' => 'x.pdf', 'url' => self::ADMIN . '/portal-file/7/12?signature=abc', 'expires_at' => '2026-11-30T10:15:00+07:00']),
             self::ADMIN . '/api/portal/employer/workers/7/documents/nope/link' => Http::response(['message' => 'document_not_found'], 404),
@@ -306,6 +307,7 @@ class EmployerPortalTest extends TestCase
             ['id' => 3, 'kind' => 'status', 'from' => 'staff', 'author' => 'เจ้าหน้าที่ The Importer 168', 'body' => 'เปลี่ยนสถานะเป็น "กำลังดำเนินการ"', 'created_at' => '2026-11-30T11:00:00+07:00', 'files' => []],
         ]];
         $this->fakeAll([
+            self::ADMIN . '/api/portal/employer/tickets/unread' => Http::sequence()->push(['ok' => true, 'count' => 2])->push(['ok' => true, 'count' => 0]),
             self::ADMIN . '/api/portal/employer/tickets/meta' => Http::response(['ok' => true, 'categories' => [['key' => 'data_fix', 'label' => 'ขอแก้ไขข้อมูลแรงงาน', 'icon' => 'mdi-account-edit', 'hint' => 'ชื่อ วันเกิด']], 'priorities' => [['key' => 'normal', 'label' => 'ปกติ'], ['key' => 'high', 'label' => 'ด่วน']], 'statuses' => [], 'workers' => [['id' => 7, 'full_name' => 'Mr MYO MIN AUNG', 'passport_number' => 'AA1234567', 'active' => true]], 'max_files' => 3, 'max_kb' => 10240, 'mimes' => ['pdf']]),
             self::ADMIN . '/api/portal/employer/tickets?*' => Http::response(['ok' => true, 'total' => 1, 'page' => 1, 'per_page' => 20, 'last_page' => 1, 'counts' => ['all' => 1, 'active' => 1, 'unread' => 1, 'open' => 0, 'in_progress' => 1, 'waiting' => 0, 'resolved' => 0, 'closed' => 0], 'tickets' => [$ticket]]),
             self::ADMIN . '/api/portal/employer/tickets/5/reply' => Http::sequence()->push(['ok' => true, 'status' => 'open'])->push(['message' => 'ticket_closed'], 409),
@@ -316,7 +318,8 @@ class EmployerPortalTest extends TestCase
         ]);
         $this->login();
 
-        $this->get('/tickets')->assertOk()->assertSee('แจ้งเรื่อง')->assertSee('วันเกิดผิด')->assertSee('T2611-0005')->assertSee('กำลังดำเนินการ')->assertSee('ตอบแล้ว');
+        $this->get('/tickets')->assertOk()->assertSee('แจ้งเรื่อง')->assertSee('วันเกิดผิด')->assertSee('T2611-0005')->assertSee('กำลังดำเนินการ')->assertSee('ตอบแล้ว')->assertSee('class="sb-badge" title="เจ้าหน้าที่ตอบกลับแล้ว 2 เรื่อง">2<', false);
+        $this->get('/')->assertOk()->assertSee('เจ้าหน้าที่ตอบกลับแล้ว 2 เรื่อง'); // cached for a minute: still 2 without asking the admin again
         $this->get('/tickets?status=waiting&category=data_fix&q=เกิด')->assertOk();
         Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/tickets?') && str_contains($r->url(), 'status=waiting') && str_contains($r->url(), 'category=data_fix'));
 
@@ -342,8 +345,8 @@ class EmployerPortalTest extends TestCase
         $this->post('/tickets', ['category' => 'data_fix', 'subject' => 'x', 'body' => 'y', 'labour_ids' => [99]])->assertRedirect();
         $this->assertStringContainsString('ไม่ถูกต้อง', session('error'));
 
-        // thread
-        $this->get('/tickets/5')->assertOk()->assertSee('วันเกิดในระบบผิด')->assertSee('รับเรื่องแล้วครับ')->assertSee('passport.pdf')->assertSee('portal-ticket-file/9')->assertSee('Staff One')->assertSee('เปลี่ยนสถานะเป็น')->assertSee('ตอบกลับ / เพิ่มข้อมูล')->assertSee('แรงงาน (2)')->assertSee('Ms ZIN MAR');
+        // thread (opening it clears the badge cache: next page asks the admin again -> 0)
+        $this->get('/tickets/5')->assertOk()->assertDontSee('sb-badge')->assertSee('วันเกิดในระบบผิด')->assertSee('รับเรื่องแล้วครับ')->assertSee('passport.pdf')->assertSee('portal-ticket-file/9')->assertSee('Staff One')->assertSee('เปลี่ยนสถานะเป็น')->assertSee('ตอบกลับ / เพิ่มข้อมูล')->assertSee('แรงงาน (2)')->assertSee('Ms ZIN MAR');
         $this->get('/tickets/6')->assertNotFound();
 
         // reply (multipart), closed ticket refuses, close

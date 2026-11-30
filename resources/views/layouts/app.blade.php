@@ -4,6 +4,7 @@
     $company = $employer->company();
     $initial = mb_strtoupper(mb_substr(trim($user['name'] ?? '?') ?: '?', 0, 1));
     $isStaff = $employer->isStaff();
+    $ticketUnread = app(\App\Services\TicketBadge::class)->count();
 @endphp
 <!DOCTYPE html>
 <html lang="th" data-bs-theme="light">
@@ -50,7 +51,7 @@
             <a href="{{ route('workers', ['expiring' => 'visa']) }}" class="sb-link {{ request()->routeIs('workers') && request('expiring') ? 'active' : '' }}"><i class="mdi mdi-bell-ring"></i><span class="label">เอกสารใกล้หมดอายุ</span></a>
             <a href="{{ route('documents') }}" class="sb-link {{ request()->routeIs('documents*') ? 'active' : '' }}"><i class="mdi mdi-folder"></i><span class="label">คลังเอกสาร</span></a>
             <a href="{{ route('reports') }}" class="sb-link {{ request()->routeIs('reports*') ? 'active' : '' }}"><i class="mdi mdi-file-chart"></i><span class="label">รายงาน</span></a>
-            <a href="{{ route('tickets') }}" class="sb-link {{ request()->routeIs('tickets*') ? 'active' : '' }}"><i class="mdi mdi-ticket"></i><span class="label">แจ้งเรื่อง</span></a>
+            <a href="{{ route('tickets') }}" class="sb-link {{ request()->routeIs('tickets*') ? 'active' : '' }}"><i class="mdi mdi-ticket"></i><span class="label">แจ้งเรื่อง</span>@if ($ticketUnread > 0)<span class="sb-badge" title="เจ้าหน้าที่ตอบกลับแล้ว {{ $ticketUnread }} เรื่อง">{{ $ticketUnread > 99 ? '99+' : $ticketUnread }}</span>@endif</a>
             @endif
             <div class="sb-section">บัญชี</div>
             <a href="{{ route('account') }}" class="sb-link {{ request()->routeIs('account*') ? 'active' : '' }}"><i class="mdi mdi-account-circle"></i><span class="label">บัญชีของฉัน</span></a>
