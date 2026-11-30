@@ -32,7 +32,7 @@
     @endphp
     <div class="page-header">
         <div><h1>{{ $p['full_name'] }}</h1><p class="lead-sm">พาสปอร์ต {{ $p['passport_number'] }} · {{ $p['nationality']['name_th'] ?? '' }} · {{ $p['sex_label'] }} · อายุ {{ $p['age_text'] }} · <span class="badge-soft badge-soft-{{ status_color($st['job']) }}">{{ $st['label_th'] }}</span></p></div>
-        <div class="actions"><a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('workers') }}" class="btn btn-soft"><i class="mdi mdi-arrow-left"></i> กลับ</a></div>
+        <div class="actions"><a href="{{ route('tickets.create', ['labour_id' => $p['id'], 'category' => 'data_fix']) }}" class="btn btn-soft" title="แจ้งขอแก้ไขข้อมูลของแรงงานคนนี้"><i class="mdi mdi-ticket"></i> แจ้งแก้ไขข้อมูล</a><a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('workers') }}" class="btn btn-soft"><i class="mdi mdi-arrow-left"></i> กลับ</a></div>
     </div>
 
     @if ($p['alerts'])

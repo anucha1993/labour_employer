@@ -50,6 +50,7 @@
             <a href="{{ route('workers', ['expiring' => 'visa']) }}" class="sb-link {{ request()->routeIs('workers') && request('expiring') ? 'active' : '' }}"><i class="mdi mdi-bell-ring"></i><span class="label">เอกสารใกล้หมดอายุ</span></a>
             <a href="{{ route('documents') }}" class="sb-link {{ request()->routeIs('documents*') ? 'active' : '' }}"><i class="mdi mdi-folder"></i><span class="label">คลังเอกสาร</span></a>
             <a href="{{ route('reports') }}" class="sb-link {{ request()->routeIs('reports*') ? 'active' : '' }}"><i class="mdi mdi-file-chart"></i><span class="label">รายงาน</span></a>
+            <a href="{{ route('tickets') }}" class="sb-link {{ request()->routeIs('tickets*') ? 'active' : '' }}"><i class="mdi mdi-ticket"></i><span class="label">แจ้งเรื่อง</span></a>
             @endif
             <div class="sb-section">บัญชี</div>
             <a href="{{ route('account') }}" class="sb-link {{ request()->routeIs('account*') ? 'active' : '' }}"><i class="mdi mdi-account-circle"></i><span class="label">บัญชีของฉัน</span></a>

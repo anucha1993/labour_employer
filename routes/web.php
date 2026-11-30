@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PortalController;
+use App\Http\Controllers\TicketController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -42,6 +43,12 @@ Route::middleware('employer')->group(function () {
     Route::get('/reports', [PortalController::class, 'reports'])->name('reports');
     Route::post('/reports/count', [PortalController::class, 'reportCount'])->middleware('throttle:120,1')->name('reports.count');
     Route::post('/reports', [PortalController::class, 'report'])->middleware('throttle:20,1')->name('reports.make');
+    Route::get('/tickets', [TicketController::class, 'index'])->name('tickets');
+    Route::get('/tickets/create', [TicketController::class, 'create'])->name('tickets.create');
+    Route::post('/tickets', [TicketController::class, 'store'])->middleware('throttle:20,1')->name('tickets.store');
+    Route::get('/tickets/{id}', [TicketController::class, 'show'])->whereNumber('id')->name('tickets.show');
+    Route::post('/tickets/{id}/reply', [TicketController::class, 'reply'])->whereNumber('id')->middleware('throttle:30,1')->name('tickets.reply');
+    Route::post('/tickets/{id}/close', [TicketController::class, 'close'])->whereNumber('id')->name('tickets.close');
     Route::get('/account', [PortalController::class, 'account'])->name('account');
     Route::post('/account/profile', [PortalController::class, 'updateProfile'])->name('account.profile');
     Route::post('/account/two-factor', [PortalController::class, 'twoFactor'])->name('account.two_factor');

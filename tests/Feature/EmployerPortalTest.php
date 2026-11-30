@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -293,6 +294,63 @@ class EmployerPortalTest extends TestCase
         $this->post('/documents/zip', ['labours' => [99]])->assertRedirect('/documents');
         $this->assertStringContainsString('ไม่พบรายการ', session('error'));
         $this->post('/documents/zip', [])->assertRedirect('/documents');
+    }
+
+    public function test_tickets_list_create_with_attachment_thread_reply_and_close()
+    {
+        $ticket = ['id' => 5, 'number' => 'T2611-0005', 'category' => 'data_fix', 'category_label' => 'ขอแก้ไขข้อมูลแรงงาน', 'priority' => 'high', 'priority_label' => 'ด่วน', 'subject' => 'วันเกิดผิด', 'status' => 'in_progress', 'status_label' => 'กำลังดำเนินการ', 'status_color' => 'primary', 'active' => true, 'unread' => true, 'opened_by' => 'คุณสมศรี', 'labour' => ['id' => 7, 'full_name' => 'Mr MYO MIN AUNG', 'passport_number' => 'AA1234567'], 'last_reply_by' => 'staff', 'last_message_at' => '2026-11-30T11:00:00+07:00', 'created_at' => '2026-11-30T10:00:00+07:00', 'resolved_at' => null, 'closed_at' => null];
+        $thread = $ticket + ['assignee' => 'Staff One', 'can_reply' => true, 'can_close' => true, 'messages' => [
+            ['id' => 1, 'kind' => 'message', 'from' => 'employer', 'author' => 'คุณสมศรี', 'body' => 'วันเกิดในระบบผิด', 'created_at' => '2026-11-30T10:00:00+07:00', 'files' => [['id' => 9, 'name' => 'passport.pdf', 'size' => 1000, 'size_text' => '1 KB', 'is_image' => false, 'ext' => 'pdf', 'url' => self::ADMIN . '/portal-ticket-file/9?signature=x']]],
+            ['id' => 2, 'kind' => 'message', 'from' => 'staff', 'author' => 'เจ้าหน้าที่ The Importer 168', 'body' => 'รับเรื่องแล้วครับ', 'created_at' => '2026-11-30T11:00:00+07:00', 'files' => []],
+            ['id' => 3, 'kind' => 'status', 'from' => 'staff', 'author' => 'เจ้าหน้าที่ The Importer 168', 'body' => 'เปลี่ยนสถานะเป็น "กำลังดำเนินการ"', 'created_at' => '2026-11-30T11:00:00+07:00', 'files' => []],
+        ]];
+        $this->fakeAll([
+            self::ADMIN . '/api/portal/employer/tickets/meta' => Http::response(['ok' => true, 'categories' => [['key' => 'data_fix', 'label' => 'ขอแก้ไขข้อมูลแรงงาน', 'icon' => 'mdi-account-edit', 'hint' => 'ชื่อ วันเกิด']], 'priorities' => [['key' => 'normal', 'label' => 'ปกติ'], ['key' => 'high', 'label' => 'ด่วน']], 'statuses' => [], 'workers' => [['id' => 7, 'full_name' => 'Mr MYO MIN AUNG', 'passport_number' => 'AA1234567', 'active' => true]], 'max_files' => 3, 'max_kb' => 10240, 'mimes' => ['pdf']]),
+            self::ADMIN . '/api/portal/employer/tickets?*' => Http::response(['ok' => true, 'total' => 1, 'page' => 1, 'per_page' => 20, 'last_page' => 1, 'counts' => ['all' => 1, 'active' => 1, 'unread' => 1, 'open' => 0, 'in_progress' => 1, 'waiting' => 0, 'resolved' => 0, 'closed' => 0], 'tickets' => [$ticket]]),
+            self::ADMIN . '/api/portal/employer/tickets/5/reply' => Http::sequence()->push(['ok' => true, 'status' => 'open'])->push(['message' => 'ticket_closed'], 409),
+            self::ADMIN . '/api/portal/employer/tickets/5/close' => Http::response(['ok' => true, 'status' => 'closed']),
+            self::ADMIN . '/api/portal/employer/tickets/5' => Http::response(['ok' => true, 'ticket' => $thread]),
+            self::ADMIN . '/api/portal/employer/tickets/6' => Http::response(['message' => 'ticket_not_found'], 404),
+            self::ADMIN . '/api/portal/employer/tickets' => Http::sequence()->push(['ok' => true, 'id' => 5, 'number' => 'T2611-0005'], 201)->push(['message' => 'worker_not_found'], 422),
+        ]);
+        $this->login();
+
+        $this->get('/tickets')->assertOk()->assertSee('แจ้งเรื่อง')->assertSee('วันเกิดผิด')->assertSee('T2611-0005')->assertSee('กำลังดำเนินการ')->assertSee('ตอบแล้ว');
+        $this->get('/tickets?status=waiting&category=data_fix&q=เกิด')->assertOk();
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/tickets?') && str_contains($r->url(), 'status=waiting') && str_contains($r->url(), 'category=data_fix'));
+
+        $this->get('/tickets/create?labour_id=7&category=data_fix')->assertOk()->assertSee('แจ้งเรื่องใหม่')->assertSee('Mr MYO MIN AUNG')->assertSee('value="data_fix" checked', false)->assertSee('value="7" selected', false);
+        $this->get('/workers/7')->assertOk()->assertSee('แจ้งแก้ไขข้อมูล');
+
+        // validation stays local; a good form is forwarded as multipart with the file
+        $this->post('/tickets', ['category' => 'data_fix', 'subject' => '', 'body' => ''])->assertSessionHasErrors(['subject', 'body']);
+        $this->post('/tickets', ['category' => 'data_fix', 'priority' => 'high', 'subject' => 'วันเกิดผิด', 'body' => 'ที่ถูกคือ 1996', 'labour_id' => 7, 'files' => [UploadedFile::fake()->create('passport.pdf', 100, 'application/pdf')]])
+            ->assertRedirect('/tickets/5');
+        $this->assertStringContainsString('T2611-0005', session('success'));
+        Http::assertSent(function ($r) {
+            if (! str_ends_with($r->url(), '/employer/tickets') || $r->method() !== 'POST') {
+                return false;
+            }
+            $this->assertTrue($r->isMultipart());
+            $this->assertTrue($r->hasFile('files[0]', null, 'passport.pdf'));
+            $fields = collect($r->data())->pluck('contents', 'name');
+
+            return $fields['subject'] === 'วันเกิดผิด' && (string) $fields['labour_id'] === '7' && $fields['priority'] === 'high';
+        });
+        $this->post('/tickets', ['category' => 'data_fix', 'subject' => 'x', 'body' => 'y', 'labour_id' => 99])->assertRedirect();
+        $this->assertStringContainsString('ไม่ถูกต้อง', session('error'));
+
+        // thread
+        $this->get('/tickets/5')->assertOk()->assertSee('วันเกิดในระบบผิด')->assertSee('รับเรื่องแล้วครับ')->assertSee('passport.pdf')->assertSee('portal-ticket-file/9')->assertSee('Staff One')->assertSee('เปลี่ยนสถานะเป็น')->assertSee('ตอบกลับ / เพิ่มข้อมูล');
+        $this->get('/tickets/6')->assertNotFound();
+
+        // reply (multipart), closed ticket refuses, close
+        $this->post('/tickets/5/reply', ['body' => 'แนบเพิ่ม', 'files' => [UploadedFile::fake()->image('id.jpg')]])->assertRedirect('/tickets/5');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/tickets/5/reply') && $r->isMultipart() && $r->hasFile('files[0]', null, 'id.jpg') && collect($r->data())->firstWhere('name', 'body')['contents'] === 'แนบเพิ่ม');
+        $this->post('/tickets/5/reply', ['body' => 'late'])->assertRedirect('/tickets/5');
+        $this->assertStringContainsString('ปิดแล้ว', session('error'));
+        $this->post('/tickets/5/close')->assertRedirect('/tickets/5');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/tickets/5/close'));
     }
 
     public function test_account_page_name_and_two_factor()

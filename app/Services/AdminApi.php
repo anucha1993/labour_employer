@@ -302,6 +302,102 @@ class AdminApi
         return $res->json();
     }
 
+    // ------------------------------------------------------------------ tickets
+
+    public function tickets(string $token, array $filters): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/tickets', $filters));
+    }
+
+    public function ticketMeta(string $token): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/tickets/meta'));
+    }
+
+    /**
+     * @param  \Illuminate\Http\UploadedFile[]  $files
+     * @return array{id:int, number:string}
+     *
+     * @throws AdminApiException bad_ticket (422 from the admin: unknown worker / invalid file)
+     */
+    public function createTicket(string $token, array $data, array $files): array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->withFiles($this->auth($http, $token), $files)->post('/api/portal/employer/tickets', array_filter($data, fn ($v) => $v !== null && $v !== '')), true);
+
+        return $this->ticketResponse($res);
+    }
+
+    public function ticket(string $token, int $id): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->get("/api/portal/employer/tickets/{$id}"));
+        if ($res->status() === 404) {
+            return null;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        if ($res->status() === 409) {
+            throw new AdminApiException('company_not_selected', 409);
+        }
+        $this->guard($res);
+
+        return $res->json('ticket');
+    }
+
+    /** @throws AdminApiException ticket_closed */
+    public function replyTicket(string $token, int $id, string $body, array $files): bool
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->withFiles($this->auth($http, $token), $files)->post("/api/portal/employer/tickets/{$id}/reply", ['body' => $body]), true);
+        if ($res->status() === 404) {
+            return false;
+        }
+        $this->ticketResponse($res);
+
+        return true;
+    }
+
+    public function closeTicket(string $token, int $id): bool
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->post("/api/portal/employer/tickets/{$id}/close"));
+        if ($res->status() === 404) {
+            return false;
+        }
+        $this->ticketResponse($res);
+
+        return true;
+    }
+
+    /** Attach uploaded files as files[]; attach() switches the request to multipart. */
+    private function withFiles(PendingRequest $http, array $files): PendingRequest
+    {
+        foreach (array_values($files) as $i => $file) {
+            if ($file instanceof \Illuminate\Http\UploadedFile && $file->isValid()) {
+                $http = $http->attach("files[{$i}]", file_get_contents($file->getRealPath()), $file->getClientOriginalName());
+            }
+        }
+
+        return $http;
+    }
+
+    private function ticketResponse(Response $res): array
+    {
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        if ($res->status() === 409) {
+            throw new AdminApiException($res->json('message') === 'ticket_closed' ? 'ticket_closed' : 'company_not_selected', 409);
+        }
+        if ($res->status() === 422) {
+            throw new AdminApiException('bad_ticket', 422, null, (string) ($res->json('message') ?: ''));
+        }
+        if ($res->status() === 503 && $res->json('message') === 'tickets_not_ready') {
+            throw new AdminApiException('not_migrated', 503);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
     /** Signed zip link for the chosen document keys, or null when none belong to this worker. */
     public function zipLink(string $token, int $id, array $keys): ?array
     {
@@ -353,15 +449,17 @@ class AdminApi
         return $http->withHeaders(['X-Employer-Token' => $token, 'X-Client-Ip' => request()->ip()]);
     }
 
-    private function send(callable $call): Response
+    /** $multipart: send form fields + attached files instead of a JSON body (asJson() would pin the Content-Type header). */
+    private function send(callable $call, bool $multipart = false): Response
     {
         if (! $this->configured()) {
             throw new AdminApiException('not_configured', 503);
         }
         try {
-            return $call(Http::baseUrl($this->baseUrl)
-                ->acceptJson()
-                ->asJson()
+            $base = Http::baseUrl($this->baseUrl)->acceptJson();
+            $base = $multipart ? $base->asMultipart() : $base->asJson();
+
+            return $call($base
                 ->withHeaders(['X-Portal-Key' => $this->key])
                 ->timeout($this->timeout)
                 // Retry only network failures and 5xx: a 422 (wrong password) must not be sent twice.
