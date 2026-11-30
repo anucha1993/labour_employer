@@ -58,7 +58,7 @@
                     </div>
                 </form>
             @else
-                <div class="alert alert-secondary mb-0"><i class="mdi mdi-lock"></i><div>เรื่องนี้ปิดแล้ว หากยังมีปัญหา กรุณา <a href="{{ route('tickets.create', ['category' => $t['category'], 'labour_id' => $t['labour']['id'] ?? null]) }}">แจ้งเรื่องใหม่</a></div></div>
+                <div class="alert alert-secondary mb-0"><i class="mdi mdi-lock"></i><div>เรื่องนี้ปิดแล้ว หากยังมีปัญหา กรุณา <a href="{{ route('tickets.create', ['category' => $t['category'], 'labour_ids' => array_column($t['labours'] ?? [], 'id')]) }}">แจ้งเรื่องใหม่</a></div></div>
             @endif
         </div>
 
@@ -71,7 +71,8 @@
                         <dt>ประเภท</dt><dd>{{ $t['category_label'] }}</dd>
                         <dt>ความเร่งด่วน</dt><dd>{{ $t['priority_label'] }}</dd>
                         <dt>สถานะ</dt><dd><span class="badge-soft badge-soft-{{ $t['status_color'] }}">{{ $t['status_label'] }}</span></dd>
-                        <dt>แรงงาน</dt><dd>@if ($t['labour'])<a href="{{ route('workers.show', $t['labour']['id']) }}">{{ $t['labour']['full_name'] }}</a><div class="sub text-mono">{{ $t['labour']['passport_number'] }}</div>@else<span class="text-3">ไม่ระบุ</span>@endif</dd>
+                        @php $ls = $t['labours'] ?? ($t['labour'] ? [$t['labour']] : []); @endphp
+                        <dt>แรงงาน{{ count($ls) > 1 ? ' (' . count($ls) . ')' : '' }}</dt><dd>@forelse ($ls as $l)<div class="{{ $loop->last ? '' : 'mb-1' }}"><a href="{{ route('workers.show', $l['id']) }}">{{ $l['full_name'] }}</a> <span class="text-mono text-3 small">{{ $l['passport_number'] }}</span></div>@empty<span class="text-3">ไม่ระบุ</span>@endforelse</dd>
                         <dt>ผู้รับผิดชอบ</dt><dd>{{ $t['assignee'] ?: 'รอมอบหมาย' }}</dd>
                         <dt>แจ้งเมื่อ</dt><dd>{{ fmt_datetime($t['created_at']) }}</dd>
                         <dt>ล่าสุด</dt><dd>{{ fmt_datetime($t['last_message_at']) }}</dd>

@@ -36,9 +36,17 @@
                         <div class="row g-3">
                             <div class="col-md-8"><label class="form-label required" for="subject">หัวเรื่อง</label><input type="text" class="form-control @error('subject') is-invalid @enderror" name="subject" id="subject" value="{{ old('subject') }}" maxlength="190" required placeholder="เช่น วันเกิดของ MYO MIN AUNG ไม่ตรงกับพาสปอร์ต">@error('subject')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                             <div class="col-md-4"><label class="form-label" for="priority">ความเร่งด่วน</label><select name="priority" id="priority" class="form-select">@foreach ($meta['priorities'] as $p)<option value="{{ $p['key'] }}" {{ old('priority', 'normal') === $p['key'] ? 'selected' : '' }}>{{ $p['label'] }}</option>@endforeach</select></div>
-                            <div class="col-12"><label class="form-label" for="labour_id">เกี่ยวกับแรงงาน (ถ้ามี)</label>
-                                <select name="labour_id" id="labour_id" class="form-select"><option value="">ไม่ระบุ / ไม่เกี่ยวกับแรงงานคนใดคนหนึ่ง</option>@foreach ($meta['workers'] as $w)<option value="{{ $w['id'] }}" {{ (int) old('labour_id', $labourId) === (int) $w['id'] ? 'selected' : '' }}>{{ $w['full_name'] }} · {{ $w['passport_number'] }}{{ $w['active'] ? '' : ' (ไม่ได้ทำงานแล้ว)' }}</option>@endforeach</select>
-                                <div class="form-text">เลือกจากรายชื่อแรงงานของบริษัท</div></div>
+                            <div class="col-12">
+                                <label class="form-label" for="workerSearch">เกี่ยวกับแรงงาน (ถ้ามี เลือกได้หลายคน)</label>
+                                @php $selIds = array_map('intval', (array) old('labour_ids', $labourIds)); @endphp
+                                <div class="wp" id="workerPicker" data-selected="{{ implode(',', $selIds) }}">
+                                    <div class="wp-chips" id="wpChips"></div>
+                                    <div class="input-group"><span class="input-group-text bg-transparent border-end-0"><i class="mdi mdi-magnify"></i></span><input type="search" class="form-control border-start-0" id="workerSearch" placeholder="พิมพ์ชื่อหรือเลขพาสปอร์ตเพื่อค้นหา แล้วคลิกเพื่อเลือก" autocomplete="off"></div>
+                                    <div class="wp-list d-none" id="wpList" role="listbox"></div>
+                                    <div id="wpInputs">@foreach ($selIds as $id)<input type="hidden" name="labour_ids[]" value="{{ $id }}">@endforeach</div>
+                                </div>
+                                <div class="form-text">รายชื่อแรงงานของบริษัท {{ count($meta['workers']) }} คน · เลือกแล้วลบออกได้ที่ปุ่มกากบาทบนชื่อ</div>
+                            </div>
                             <div class="col-12"><label class="form-label required" for="body">อธิบายรายละเอียด</label><textarea class="form-control @error('body') is-invalid @enderror" name="body" id="body" rows="7" maxlength="5000" required placeholder="ระบุว่าข้อมูลใดผิด ที่ถูกต้องคืออะไร หรือเกิดปัญหาอะไร ขั้นตอนที่ทำ และข้อความแจ้งเตือนที่เห็น">{{ old('body') }}</textarea>@error('body')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                         </div>
                     </div>
@@ -75,8 +83,31 @@
         list.innerHTML = '';
         Array.prototype.forEach.call(input.files, function (f) { var li = document.createElement('li'); li.textContent = f.name + ' (' + (f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.round(f.size / 1024) + ' KB') + ')'; list.appendChild(li); });
     });
-    var sel = document.getElementById('labour_id');
-    if (sel && window.jQuery && jQuery.fn.select2) { jQuery(sel).select2({ width: '100%', placeholder: 'ไม่ระบุ', allowClear: true }); }
+    // ---- worker picker: type to filter, click to add, chips to remove; posts labour_ids[]
+    var workers = {!! json_encode(array_map(fn ($w) => ['id' => $w['id'], 'n' => $w['full_name'], 'p' => $w['passport_number'], 'a' => $w['active']], $meta['workers']), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!};
+    var picker = document.getElementById('workerPicker');
+    if (picker) {
+        var search = document.getElementById('workerSearch'), listEl = document.getElementById('wpList'), chips = document.getElementById('wpChips'), inputs = document.getElementById('wpInputs');
+        var byId = {}; workers.forEach(function (w) { byId[w.id] = w; });
+        var selected = (picker.dataset.selected || '').split(',').filter(Boolean).map(Number).filter(function (id) { return byId[id]; });
+        function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+        function renderChips() {
+            chips.innerHTML = selected.map(function (id) { var w = byId[id]; return '<span class="wp-chip" data-id="' + id + '"><i class="mdi mdi-account"></i> ' + esc(w.n) + ' <small>' + esc(w.p) + '</small><button type="button" aria-label="เอาออก" data-remove="' + id + '">&times;</button></span>'; }).join('');
+            inputs.innerHTML = selected.map(function (id) { return '<input type="hidden" name="labour_ids[]" value="' + id + '">'; }).join('');
+        }
+        function renderList() {
+            var q = search.value.trim().toLowerCase().replace(/\s+/g, ' ');
+            var rows = workers.filter(function (w) { return selected.indexOf(w.id) === -1 && (q === '' || (w.n + ' ' + w.p).toLowerCase().indexOf(q) !== -1); }).slice(0, 40);
+            listEl.innerHTML = rows.length ? rows.map(function (w) { return '<div class="wp-item" role="option" data-add="' + w.id + '"><span>' + esc(w.n) + (w.a ? '' : ' <span class="text-3">(ไม่ได้ทำงานแล้ว)</span>') + '</span><span class="text-mono text-3">' + esc(w.p) + '</span></div>'; }).join('') : '<div class="wp-item text-3">ไม่พบรายชื่อ</div>';
+            listEl.classList.remove('d-none');
+        }
+        search.addEventListener('focus', renderList); search.addEventListener('input', renderList);
+        search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var first = listEl.querySelector('[data-add]'); if (first) { selected.push(Number(first.dataset.add)); search.value = ''; renderChips(); renderList(); } } if (e.key === 'Escape') listEl.classList.add('d-none'); });
+        listEl.addEventListener('mousedown', function (e) { var it = e.target.closest('[data-add]'); if (!it) return; e.preventDefault(); selected.push(Number(it.dataset.add)); search.value = ''; renderChips(); renderList(); search.focus(); });
+        chips.addEventListener('click', function (e) { var b = e.target.closest('[data-remove]'); if (!b) return; selected = selected.filter(function (id) { return id !== Number(b.dataset.remove); }); renderChips(); });
+        document.addEventListener('click', function (e) { if (!picker.contains(e.target)) listEl.classList.add('d-none'); });
+        renderChips();
+    }
 })();
 </script>
 @endpush

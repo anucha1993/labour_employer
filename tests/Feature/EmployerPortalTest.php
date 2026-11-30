@@ -299,6 +299,7 @@ class EmployerPortalTest extends TestCase
     public function test_tickets_list_create_with_attachment_thread_reply_and_close()
     {
         $ticket = ['id' => 5, 'number' => 'T2611-0005', 'category' => 'data_fix', 'category_label' => 'ขอแก้ไขข้อมูลแรงงาน', 'priority' => 'high', 'priority_label' => 'ด่วน', 'subject' => 'วันเกิดผิด', 'status' => 'in_progress', 'status_label' => 'กำลังดำเนินการ', 'status_color' => 'primary', 'active' => true, 'unread' => true, 'opened_by' => 'คุณสมศรี', 'labour' => ['id' => 7, 'full_name' => 'Mr MYO MIN AUNG', 'passport_number' => 'AA1234567'], 'last_reply_by' => 'staff', 'last_message_at' => '2026-11-30T11:00:00+07:00', 'created_at' => '2026-11-30T10:00:00+07:00', 'resolved_at' => null, 'closed_at' => null];
+        $ticket['labours'] = [$ticket['labour'], ['id' => 8, 'full_name' => 'Ms ZIN MAR', 'passport_number' => 'AA2222222']];
         $thread = $ticket + ['assignee' => 'Staff One', 'can_reply' => true, 'can_close' => true, 'messages' => [
             ['id' => 1, 'kind' => 'message', 'from' => 'employer', 'author' => 'คุณสมศรี', 'body' => 'วันเกิดในระบบผิด', 'created_at' => '2026-11-30T10:00:00+07:00', 'files' => [['id' => 9, 'name' => 'passport.pdf', 'size' => 1000, 'size_text' => '1 KB', 'is_image' => false, 'ext' => 'pdf', 'url' => self::ADMIN . '/portal-ticket-file/9?signature=x']]],
             ['id' => 2, 'kind' => 'message', 'from' => 'staff', 'author' => 'เจ้าหน้าที่ The Importer 168', 'body' => 'รับเรื่องแล้วครับ', 'created_at' => '2026-11-30T11:00:00+07:00', 'files' => []],
@@ -319,12 +320,13 @@ class EmployerPortalTest extends TestCase
         $this->get('/tickets?status=waiting&category=data_fix&q=เกิด')->assertOk();
         Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/tickets?') && str_contains($r->url(), 'status=waiting') && str_contains($r->url(), 'category=data_fix'));
 
-        $this->get('/tickets/create?labour_id=7&category=data_fix')->assertOk()->assertSee('แจ้งเรื่องใหม่')->assertSee('Mr MYO MIN AUNG')->assertSee('value="data_fix" checked', false)->assertSee('value="7" selected', false);
+        $this->get('/tickets/create?labour_id=7&category=data_fix')->assertOk()->assertSee('แจ้งเรื่องใหม่')->assertSee('Mr MYO MIN AUNG')->assertSee('value="data_fix" checked', false)->assertSee('name="labour_ids[]" value="7"', false)->assertSee('id="workerSearch"', false);
+        $this->get('/tickets/create?labour_ids[]=7&labour_ids[]=8')->assertOk()->assertSee('data-selected="7,8"', false);
         $this->get('/workers/7')->assertOk()->assertSee('แจ้งแก้ไขข้อมูล');
 
         // validation stays local; a good form is forwarded as multipart with the file
         $this->post('/tickets', ['category' => 'data_fix', 'subject' => '', 'body' => ''])->assertSessionHasErrors(['subject', 'body']);
-        $this->post('/tickets', ['category' => 'data_fix', 'priority' => 'high', 'subject' => 'วันเกิดผิด', 'body' => 'ที่ถูกคือ 1996', 'labour_id' => 7, 'files' => [UploadedFile::fake()->create('passport.pdf', 100, 'application/pdf')]])
+        $this->post('/tickets', ['category' => 'data_fix', 'priority' => 'high', 'subject' => 'วันเกิดผิด', 'body' => 'ที่ถูกคือ 1996', 'labour_ids' => [7, 8], 'files' => [UploadedFile::fake()->create('passport.pdf', 100, 'application/pdf')]])
             ->assertRedirect('/tickets/5');
         $this->assertStringContainsString('T2611-0005', session('success'));
         Http::assertSent(function ($r) {
@@ -335,13 +337,13 @@ class EmployerPortalTest extends TestCase
             $this->assertTrue($r->hasFile('files[0]', null, 'passport.pdf'));
             $fields = collect($r->data())->pluck('contents', 'name');
 
-            return $fields['subject'] === 'วันเกิดผิด' && (string) $fields['labour_id'] === '7' && $fields['priority'] === 'high';
+            return $fields['subject'] === 'วันเกิดผิด' && (string) $fields['labour_ids[0]'] === '7' && (string) $fields['labour_ids[1]'] === '8' && $fields['priority'] === 'high';
         });
-        $this->post('/tickets', ['category' => 'data_fix', 'subject' => 'x', 'body' => 'y', 'labour_id' => 99])->assertRedirect();
+        $this->post('/tickets', ['category' => 'data_fix', 'subject' => 'x', 'body' => 'y', 'labour_ids' => [99]])->assertRedirect();
         $this->assertStringContainsString('ไม่ถูกต้อง', session('error'));
 
         // thread
-        $this->get('/tickets/5')->assertOk()->assertSee('วันเกิดในระบบผิด')->assertSee('รับเรื่องแล้วครับ')->assertSee('passport.pdf')->assertSee('portal-ticket-file/9')->assertSee('Staff One')->assertSee('เปลี่ยนสถานะเป็น')->assertSee('ตอบกลับ / เพิ่มข้อมูล');
+        $this->get('/tickets/5')->assertOk()->assertSee('วันเกิดในระบบผิด')->assertSee('รับเรื่องแล้วครับ')->assertSee('passport.pdf')->assertSee('portal-ticket-file/9')->assertSee('Staff One')->assertSee('เปลี่ยนสถานะเป็น')->assertSee('ตอบกลับ / เพิ่มข้อมูล')->assertSee('แรงงาน (2)')->assertSee('Ms ZIN MAR');
         $this->get('/tickets/6')->assertNotFound();
 
         // reply (multipart), closed ticket refuses, close

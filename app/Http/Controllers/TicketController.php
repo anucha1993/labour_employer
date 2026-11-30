@@ -43,7 +43,7 @@ class TicketController extends Controller
         return $this->guarded(function () use ($request) {
             $meta = $this->api->ticketMeta($this->employer->token());
 
-            return view('tickets.create', ['meta' => $meta, 'labourId' => (int) $request->query('labour_id', 0), 'category' => (string) $request->query('category', '')]);
+            return view('tickets.create', ['meta' => $meta, 'labourIds' => array_values(array_filter(array_map('intval', (array) $request->query('labour_ids', $request->query('labour_id') ? [$request->query('labour_id')] : [])))), 'category' => (string) $request->query('category', '')]);
         });
     }
 
@@ -54,7 +54,8 @@ class TicketController extends Controller
             'priority' => ['nullable', 'in:low,normal,high'],
             'subject' => ['required', 'string', 'max:190'],
             'body' => ['required', 'string', 'max:5000'],
-            'labour_id' => ['nullable', 'integer'],
+            'labour_ids' => ['nullable', 'array', 'max:100'],
+            'labour_ids.*' => ['integer'],
             'files' => ['nullable', 'array', 'max:' . self::MAX_FILES],
             'files.*' => ['file', 'max:' . self::MAX_KB, 'mimes:' . self::MIMES],
         ], [
@@ -68,7 +69,7 @@ class TicketController extends Controller
 
         return $this->guarded(function () use ($data, $request) {
             try {
-                $r = $this->api->createTicket($this->employer->token(), $data, $request->file('files', []));
+                $r = $this->api->createTicket($this->employer->token(), \Illuminate\Support\Arr::except($data, ['files']), $request->file('files', []));
             } catch (AdminApiException $e) {
                 if ($e->reason === 'bad_ticket') {
                     return back()->withInput()->with('error', $e->userMessage());

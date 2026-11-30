@@ -322,7 +322,7 @@ class AdminApi
      */
     public function createTicket(string $token, array $data, array $files): array
     {
-        $res = $this->send(fn (PendingRequest $http) => $this->withFiles($this->auth($http, $token), $files)->post('/api/portal/employer/tickets', array_filter($data, fn ($v) => $v !== null && $v !== '')), true);
+        $res = $this->send(fn (PendingRequest $http) => $this->withFiles($this->auth($http, $token), $files)->post('/api/portal/employer/tickets', $this->multipartFields(array_filter($data, fn ($v) => $v !== null && $v !== ''))), true);
 
         return $this->ticketResponse($res);
     }
@@ -365,6 +365,23 @@ class AdminApi
         $this->ticketResponse($res);
 
         return true;
+    }
+
+    /** Multipart parts cannot hold arrays: labour_ids => [7, 8] becomes labour_ids[0] / labour_ids[1]. */
+    private function multipartFields(array $data): array
+    {
+        $out = [];
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                foreach (array_values($value) as $i => $v) {
+                    $out["{$key}[{$i}]"] = (string) $v;
+                }
+            } else {
+                $out[$key] = (string) $value;
+            }
+        }
+
+        return $out;
     }
 
     /** Attach uploaded files as files[]; attach() switches the request to multipart. */
@@ -438,6 +455,12 @@ class AdminApi
         }
         if ($res->status() === 409) {
             throw new AdminApiException('company_not_selected', 409);
+        }
+        if ($res->status() === 503 && in_array($res->json('message'), ['employer_portal_not_ready', 'tickets_not_ready'], true)) {
+            throw new AdminApiException('not_migrated', 503);
+        }
+        if ($res->status() === 404 && ! $res->json('message')) {
+            throw new AdminApiException('admin_outdated', 404, null, $this->baseUrl . ' ตอบ 404 (route ไม่มี)');
         }
         $this->guard($res);
 
