@@ -62,7 +62,7 @@ class EmployerPortalTest extends TestCase
             'ninety_day' => ['tm_number' => ''] + $sec('2026-12-05', 5, 'critical'),
             'alerts' => [['type' => 'ninety_day', 'label_th' => 'รายงานตัว 90 วัน', 'label_en' => '90-Day Report', 'date_end' => '2026-12-05', 'date_end_text' => '05/12/2026', 'days_left' => 5, 'level' => 'critical']],
             'photo_url' => null,
-            'documents' => [['key' => '12', 'name' => 'Passport', 'file_name' => 'AA1234567_Passport.pdf', 'ext' => 'pdf', 'is_image' => false, 'size' => 120000, 'size_text' => '117 KB', 'updated_at' => null]],
+            'documents' => [['key' => '12', 'name' => 'Passport', 'file_name' => 'AA1234567_Passport.pdf', 'ext' => 'pdf', 'is_image' => false, 'size' => 120000, 'size_text' => '117 KB', 'updated_at' => null, 'preview_url' => self::ADMIN . '/portal-file/7/12?signature=pv']],
             'generated_at' => '2026-11-30T10:00:00+07:00'];
     }
 
@@ -282,7 +282,7 @@ class EmployerPortalTest extends TestCase
         Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/documents?') && str_contains($r->url(), 'q=ZIN') && str_contains($r->url(), 'only_files=1') && str_contains($r->url(), 'sort=files') && str_contains($r->url(), 'status=job'));
 
         $this->get('/documents')->assertSee(url('/documents/7'))->assertDontSee('href="' . url('/workers/7') . '" class="stretched-link"', false);
-        $this->get('/documents/7')->assertOk()->assertSee('AA1234567_Passport.pdf')->assertSee('data-kind="document" value="12"', false)->assertSee('action="' . url('/workers/7/zip') . '"', false)->assertSee('"keys"', false);
+        $this->get('/documents/7')->assertOk()->assertSee('AA1234567_Passport.pdf')->assertSee('data-kind="document" value="12"', false)->assertSee('action="' . url('/workers/7/zip') . '"', false)->assertSee('"keys"', false)->assertSee('id="dxPreview"', false)->assertSee('data-url="' . url('/workers/7/documents/12') . '"', false)->assertSee('data-preview="' . self::ADMIN . '/portal-file/7/12?signature=pv"', false)->assertSee('pdf.min.js')->assertSee('pdf.worker.min.js');
         $this->get('/documents/8')->assertNotFound();
 
         $this->get('/documents/search?q=visa')->assertOk()->assertSee('AA7_Visa.pdf')->assertSee('data-kind="document" value="12"', false)->assertSee('Passport (2)');
