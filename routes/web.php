@@ -35,6 +35,7 @@ Route::middleware('employer')->group(function () {
     Route::get('/workers/{id}', [PortalController::class, 'worker'])->whereNumber('id')->name('workers.show');
     Route::get('/workers/{id}/documents/{key}', [PortalController::class, 'document'])->whereNumber('id')->where('key', '[A-Za-z0-9_-]+')->name('workers.document');
     Route::get('/reports', [PortalController::class, 'reports'])->name('reports');
+    Route::post('/reports/count', [PortalController::class, 'reportCount'])->middleware('throttle:120,1')->name('reports.count');
     Route::post('/reports', [PortalController::class, 'report'])->middleware('throttle:20,1')->name('reports.make');
     Route::get('/account', [PortalController::class, 'account'])->name('account');
     Route::post('/account/profile', [PortalController::class, 'updateProfile'])->name('account.profile');

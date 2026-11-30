@@ -223,18 +223,33 @@ class EmployerPortalTest extends TestCase
         Http::assertSent(fn ($r) => str_contains($r->url(), '/login/verify') && $r['challenge'] === 'ch-1' && $r['code'] === '123456');
     }
 
-    public function test_reports_page_and_download_redirect()
+    public function test_report_builder_presets_live_count_and_download_redirect()
     {
         $this->fakeAll([
+            self::ADMIN . '/api/portal/employer/reports/count' => Http::response(['ok' => true, 'rows' => 7, 'max_rows' => 5000]),
             self::ADMIN . '/api/portal/employer/reports' => Http::sequence()
-                ->push(['ok' => true, 'types' => [['type' => 'workers', 'label' => 'รายชื่อแรงงาน', 'desc' => 'x', 'params' => ['status']], ['type' => 'expiring', 'label' => 'เอกสารใกล้หมดอายุ', 'desc' => 'y', 'params' => ['doc', 'within']]], 'docs' => ['all' => 'ทุกประเภท', 'visa' => 'วีซ่า'], 'formats' => ['xlsx' => 'Excel', 'pdf' => 'PDF'], 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15]])
-                ->push(['ok' => true, 'type' => 'expiring', 'format' => 'pdf', 'title' => 'x', 'rows' => 3, 'truncated' => false, 'file_name' => 'expiring.pdf', 'url' => self::ADMIN . '/portal-report/expiring_1.pdf?signature=abc', 'expires_at' => now()->addMinutes(15)->toIso8601String()]),
+                ->push(['ok' => true,
+                    'presets' => [['key' => 'workers', 'label' => 'รายชื่อแรงงานที่ทำงานอยู่', 'desc' => 'x', 'spec' => ['filters' => ['status' => ['job']], 'columns' => ['no', 'fullname'], 'sort' => 'fullname', 'dir' => 'asc']], ['key' => 'monthly', 'label' => 'สรุปกำลังคนรายเดือน', 'desc' => 'y', 'spec' => ['type' => 'monthly']]],
+                    'filters' => ['statuses' => ['job' => 'ทำงานอยู่', 'resign' => 'ลาออก', 'escape' => 'หลบหนี'], 'sexes' => ['male' => 'ชาย', 'female' => 'หญิง'], 'nationalities' => [['code' => 'myanmar', 'name' => 'พม่า', 'count' => 9]], 'date_fields' => ['visa_end' => 'วันหมดอายุวีซ่า'], 'docs' => ['visa' => 'วีซ่า'], 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15]],
+                    'columns' => [['key' => 'no', 'label' => 'ลำดับ'], ['key' => 'fullname', 'label' => 'ชื่อ-สกุล'], ['key' => 'tenure', 'label' => 'อายุงาน']],
+                    'default_columns' => ['no', 'fullname'], 'sorts' => ['fullname' => 'ชื่อ-สกุล', 'visa_end' => 'วันหมดอายุวีซ่า'], 'formats' => ['xlsx' => 'Excel', 'pdf' => 'PDF'], 'max_rows' => 5000])
+                ->push(['ok' => true, 'type' => 'custom', 'format' => 'pdf', 'title' => 'x', 'rows' => 7, 'truncated' => false, 'file_name' => 'custom.pdf', 'url' => self::ADMIN . '/portal-report/custom_1.pdf?signature=abc', 'expires_at' => now()->addMinutes(15)->toIso8601String()])
+                ->push(['message' => 'unknown_format'], 422),
         ]);
         $this->login();
-        $this->get('/reports')->assertOk()->assertSee('รายชื่อแรงงาน')->assertSee('เอกสารใกล้หมดอายุ')->assertSee('วีซ่า 90');
-        $this->post('/reports', ['type' => 'expiring', 'format' => 'pdf', 'doc' => 'visa', 'within' => 60])->assertRedirect(self::ADMIN . '/portal-report/expiring_1.pdf?signature=abc');
-        Http::assertSent(fn ($r) => $r->method() === 'POST' && str_contains($r->url(), '/employer/reports') && $r['type'] === 'expiring' && $r['format'] === 'pdf' && $r['doc'] === 'visa' && (int) $r['within'] === 60);
-        $this->from('/reports')->post('/reports', ['type' => 'workers', 'format' => 'docx'])->assertSessionHasErrors('format');
+        $this->get('/reports')->assertOk()->assertSee('รายชื่อแรงงานที่ทำงานอยู่')->assertSee('สรุปกำลังคนรายเดือน')->assertSee('พม่า')->assertSee('อายุงาน')->assertSee('id="rptForm"', false);
+
+        // live count: empty selects are dropped before reaching the admin
+        $this->postJson('/reports/count', ['filters' => ['status' => ['job'], 'sex' => '', 'expiring' => ['doc' => '', 'within' => ''], 'keyword' => 'ZIN']])->assertOk()->assertJsonPath('rows', 7);
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/reports/count') && $r['filters']['status'] === ['job'] && ! isset($r['filters']['sex']) && ! isset($r['filters']['expiring']) && $r['filters']['keyword'] === 'ZIN');
+
+        // download: the spec is forwarded and the browser is sent to the signed link
+        $this->post('/reports', ['format' => 'pdf', 'title' => 'ของฉัน', 'filters' => ['status' => ['job', 'resign'], 'nationality' => ['myanmar'], 'expiring' => ['doc' => 'visa', 'within' => '60']], 'columns' => ['no', 'fullname', 'tenure'], 'sort' => 'visa_end', 'dir' => 'desc'])
+            ->assertRedirect(self::ADMIN . '/portal-report/custom_1.pdf?signature=abc');
+        Http::assertSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/employer/reports') && $r['format'] === 'pdf' && $r['columns'] === ['no', 'fullname', 'tenure'] && $r['filters']['expiring']['within'] === '60' && $r['sort'] === 'visa_end');
+        $this->from('/reports')->post('/reports', ['format' => 'xlsx'])->assertRedirect('/reports');
+        $this->assertStringContainsString('เงื่อนไขรายงานไม่ถูกต้อง', session('error'));
+        $this->from('/reports')->post('/reports', ['format' => 'docx'])->assertSessionHasErrors('format');
     }
 
     public function test_account_page_name_and_two_factor()

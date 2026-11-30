@@ -168,10 +168,28 @@ class AdminApi
         return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/reports'));
     }
 
-    /** @return array{url:string, file_name:string, rows:int, title:string, truncated:bool, expires_at:string} */
-    public function report(string $token, array $params): array
+    /** Rows a report spec would produce (live preview). */
+    public function reportCount(string $token, array $spec): int
     {
-        return $this->authed($token, fn (PendingRequest $http) => $http->post('/api/portal/employer/reports', $params));
+        return (int) ($this->authed($token, fn (PendingRequest $http) => $http->post('/api/portal/employer/reports/count', $spec))['rows'] ?? 0);
+    }
+
+    /** @return array{url:string, file_name:string, rows:int, title:string, truncated:bool, expires_at:string} */
+    public function report(string $token, array $spec): array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->post('/api/portal/employer/reports', $spec));
+        if ($res->status() === 422) {
+            throw new AdminApiException('bad_report', 422, null, (string) $res->json('message'));
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        if ($res->status() === 409) {
+            throw new AdminApiException('company_not_selected', 409);
+        }
+        $this->guard($res);
+
+        return $res->json();
     }
 
     /** Set the password from an invite / reset link. Returns company + email, or null when the link is bad. */

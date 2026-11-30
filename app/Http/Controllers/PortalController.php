@@ -101,18 +101,62 @@ class PortalController extends Controller
         });
     }
 
-    public function report(Request $request)
+    /** The spec the builder posts: type/preset/title/format + filters + columns + sort. */
+    private function reportSpec(Request $request): array
     {
         $data = $request->validate([
-            'type' => ['required', 'string', 'max:20'],
-            'format' => ['required', 'in:xlsx,pdf'],
-            'status' => ['nullable', 'string', 'max:10'],
-            'doc' => ['nullable', 'string', 'max:10'],
-            'within' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'type' => ['nullable', 'string', 'max:20'],
+            'preset' => ['nullable', 'string', 'max:20'],
+            'title' => ['nullable', 'string', 'max:80'],
+            'format' => ['nullable', 'in:xlsx,pdf'],
+            'filters' => ['nullable', 'array'],
+            'columns' => ['nullable', 'array'],
+            'columns.*' => ['string', 'max:30'],
+            'sort' => ['nullable', 'string', 'max:30'],
+            'dir' => ['nullable', 'in:asc,desc'],
         ]);
+        $filters = (array) ($data['filters'] ?? []);
+        // empty selects mean "no filter"
+        foreach (['sex', 'keyword', 'date_field', 'date_from', 'date_to'] as $k) {
+            if (isset($filters[$k]) && $filters[$k] === '') {
+                unset($filters[$k]);
+            }
+        }
+        foreach (['expiring', 'expired'] as $k) {
+            if (isset($filters[$k]) && (! is_array($filters[$k]) || ($filters[$k]['doc'] ?? '') === '')) {
+                unset($filters[$k]);
+            } elseif (isset($filters[$k]['within']) && $filters[$k]['within'] === '') {
+                unset($filters[$k]['within']);
+            }
+        }
+        $data['filters'] = $filters;
 
-        return $this->guarded(function () use ($data) {
-            $r = $this->api->report($this->employer->token(), array_filter($data, fn ($v) => $v !== null && $v !== ''));
+        return array_filter($data, fn ($v) => $v !== null && $v !== '');
+    }
+
+    public function reportCount(Request $request)
+    {
+        $spec = $this->reportSpec($request);
+        try {
+            return response()->json(['ok' => true, 'rows' => $this->api->reportCount($this->employer->token(), $spec)]);
+        } catch (AdminApiException $e) {
+            return response()->json(['ok' => false, 'message' => $e->userMessage()], 503);
+        }
+    }
+
+    public function report(Request $request)
+    {
+        $spec = $this->reportSpec($request);
+
+        return $this->guarded(function () use ($spec) {
+            try {
+                $r = $this->api->report($this->employer->token(), $spec);
+            } catch (AdminApiException $e) {
+                if ($e->reason === 'bad_report') {
+                    return redirect()->route('reports')->with('error', $e->userMessage());
+                }
+                throw $e;
+            }
 
             return redirect()->away($r['url']);
         });
