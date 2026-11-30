@@ -23,6 +23,10 @@ class EnsureEmployer
             return redirect()->guest(route('login'))->with('info', 'กรุณาเข้าสู่ระบบ');
         }
 
+        if ($this->employer->isStaff() && ! $this->employer->hasCompany() && ! $request->routeIs('companies*') && ! $request->routeIs('logout')) {
+            return redirect()->route('companies')->with('info', 'เลือกบริษัทที่ต้องการดูก่อน');
+        }
+
         return $next($request);
     }
 }

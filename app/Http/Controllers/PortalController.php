@@ -67,6 +67,31 @@ class PortalController extends Controller
         });
     }
 
+    /** Staff view: pick (or switch) the company to look at. */
+    public function companies(Request $request)
+    {
+        abort_unless($this->employer->isStaff(), 403);
+
+        return $this->guarded(function () use ($request) {
+            $q = trim((string) $request->query('q', ''));
+
+            return view('companies', ['companies' => $this->api->companies($this->employer->token(), $q ?: null), 'q' => $q]);
+        });
+    }
+
+    public function selectCompany(int $id)
+    {
+        abort_unless($this->employer->isStaff(), 403);
+
+        return $this->guarded(function () use ($id) {
+            $r = $this->api->selectCompany($this->employer->token(), $id);
+            abort_unless($r, 404);
+            $this->employer->refresh($r);
+
+            return redirect()->route('dashboard')->with('success', 'กำลังดูข้อมูลในฐานะบริษัท ' . ($r['company']['name'] ?? ''));
+        });
+    }
+
     public function account()
     {
         return $this->guarded(function () {
@@ -111,6 +136,9 @@ class PortalController extends Controller
                 $this->employer->logout();
 
                 return redirect()->route('login')->with('error', $e->userMessage());
+            }
+            if ($e->reason === 'company_not_selected') {
+                return redirect()->route('companies')->with('info', $e->userMessage());
             }
 
             return response()->view('unavailable', ['message' => $e->userMessage()], 503);

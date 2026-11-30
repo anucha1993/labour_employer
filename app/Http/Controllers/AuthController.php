@@ -55,6 +55,39 @@ class AuthController extends Controller
         return redirect()->intended(route('dashboard'));
     }
 
+    public function showStaffLogin()
+    {
+        return view('auth.staff-login');
+    }
+
+    /** Admin-system users (MasterAdmin / company.portal_view) enter the staff view with their admin account. */
+    public function staffLogin(Request $request)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:190'],
+            'password' => ['required', 'string', 'max:200'],
+        ], ['email.required' => 'กรุณากรอกอีเมล', 'email.email' => 'รูปแบบอีเมลไม่ถูกต้อง', 'password.required' => 'กรุณากรอกรหัสผ่าน']);
+
+        $email = strtolower(trim($data['email']));
+        $throttleKey = 'staff|' . $email . '|' . $request->ip();
+        if ($this->limiter->tooManyAttempts($throttleKey, 8)) {
+            return back()->withInput($request->only('email'))->withErrors(['email' => 'พยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอ ' . $this->limiter->availableIn($throttleKey) . ' วินาที']);
+        }
+        try {
+            $result = $this->api->staffLogin($email, $data['password'], $request->ip(), $request->userAgent());
+        } catch (AdminApiException $e) {
+            if (in_array($e->reason, ['invalid_credentials', 'account_disabled', 'not_allowed'], true)) {
+                $this->limiter->hit($throttleKey, 60);
+            }
+
+            return back()->withInput($request->only('email'))->withErrors(['email' => $e->userMessage()]);
+        }
+        $this->limiter->clear($throttleKey);
+        $this->employer->login($result);
+
+        return redirect()->route('companies');
+    }
+
     public function logout()
     {
         $token = $this->employer->token();

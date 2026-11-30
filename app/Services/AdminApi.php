@@ -61,6 +61,50 @@ class AdminApi
         return $res->json();
     }
 
+    /**
+     * Staff view: an admin-system user (MasterAdmin / company.portal_view) logs in with the admin account.
+     *
+     * @throws AdminApiException invalid_credentials | account_disabled | not_allowed | throttled | unavailable
+     */
+    public function staffLogin(string $email, string $password, ?string $clientIp = null, ?string $agent = null): array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $http
+            ->withHeaders(array_filter(['X-Client-Ip' => $clientIp, 'X-Client-Agent' => $agent]))
+            ->post('/api/portal/employer/staff-login', ['email' => $email, 'password' => $password]));
+
+        if (in_array($res->status(), [422, 403], true)) {
+            $code = (string) ($res->json('message') ?: 'invalid_credentials');
+            throw new AdminApiException(in_array($code, ['invalid_credentials', 'account_disabled', 'not_allowed'], true) ? $code : 'invalid_credentials', $res->status());
+        }
+        if ($res->status() === 429) {
+            throw new AdminApiException('throttled', 429);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
+    /** Staff view: companies to choose from. */
+    public function companies(string $token, ?string $q = null): array
+    {
+        return (array) ($this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/companies', array_filter(['q' => $q])))['companies'] ?? []);
+    }
+
+    /** Staff view: switch company. Returns user + company, or null when the company does not exist. */
+    public function selectCompany(string $token, int $companyId): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->post('/api/portal/employer/company', ['company_id' => $companyId]));
+        if ($res->status() === 404) {
+            return null;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
     /** Set the password from an invite / reset link. Returns company + email, or null when the link is bad. */
     public function setPassword(string $token, string $password): ?array
     {
@@ -167,6 +211,9 @@ class AdminApi
         $res = $this->send(fn (PendingRequest $http) => $call($this->auth($http, $token)));
         if ($res->status() === 401) {
             throw new AdminApiException('session_expired', 401);
+        }
+        if ($res->status() === 409) {
+            throw new AdminApiException('company_not_selected', 409);
         }
         $this->guard($res);
 

@@ -46,6 +46,12 @@
 
 /* login side panel in the same teal */
 .auth-side { background: radial-gradient(1200px 600px at -10% -10%, rgba(255, 255, 255, .22), transparent 60%), linear-gradient(135deg, #0b6f65 0%, #0f8f81 55%, #2dd4bf 100%); }
+.emp-ribbon-staff { background: #fff7ed; color: #9a3412; border-bottom-color: #fed7aa; }
+.emp-ribbon-staff a { color: #9a3412; font-weight: 600; }
+[data-bs-theme="dark"] .emp-ribbon-staff { background: #3b1f0b; color: #fdba74; border-bottom-color: #7c2d12; }
+.app-sidebar .sb-link-staff { background: rgba(251, 146, 60, .18); color: #fed7aa; }
+.app-sidebar .sb-link-staff i { color: #fdba74; }
+.auth-badge-staff { background: #fff7ed; color: #9a3412; }
 .auth-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--brand-50); color: var(--brand-700); font-weight: 600; font-size: .8rem; margin-bottom: 12px; }
 
 /* worker detail cards */

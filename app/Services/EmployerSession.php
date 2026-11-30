@@ -62,6 +62,17 @@ class EmployerSession
         return (array) $this->session->get(self::KEY . '.company', []);
     }
 
+    public function isStaff(): bool
+    {
+        return (bool) ($this->user()['is_staff'] ?? false);
+    }
+
+    /** Staff members must pick a company before any data page. */
+    public function hasCompany(): bool
+    {
+        return ! empty($this->company()['id']);
+    }
+
     public function name(): string
     {
         return (string) ($this->user()['name'] ?? '');
@@ -76,5 +87,10 @@ class EmployerSession
     {
         $this->session->put(self::KEY . '.user', (array) ($me['user'] ?? $this->user()));
         $this->session->put(self::KEY . '.company', (array) ($me['company'] ?? $this->company()));
+    }
+
+    public function setCompany(array $company): void
+    {
+        $this->session->put(self::KEY . '.company', $company);
     }
 }

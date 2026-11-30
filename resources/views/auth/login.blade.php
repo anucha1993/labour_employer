@@ -31,4 +31,5 @@
     </form>
 
     <p class="text-3 small text-center mt-4 mb-0">ยังไม่มีบัญชี? ติดต่อ The Importer 168 เพื่อขอเปิดบัญชีให้บริษัทของคุณ</p>
+    <p class="text-3 small text-center mt-2 mb-0"><a href="{{ route('staff.login') }}" class="text-3"><i class="mdi mdi-account-key"></i> เจ้าหน้าที่ The Importer 168 เข้าที่นี่</a></p>
 @endsection

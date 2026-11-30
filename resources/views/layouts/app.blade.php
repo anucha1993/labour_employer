@@ -3,6 +3,7 @@
     $user = $employer->user();
     $company = $employer->company();
     $initial = mb_strtoupper(mb_substr(trim($user['name'] ?? '?') ?: '?', 0, 1));
+    $isStaff = $employer->isStaff();
 @endphp
 <!DOCTYPE html>
 <html lang="th" data-bs-theme="light">
@@ -40,11 +41,18 @@
         </a>
         <nav class="sb-nav">
             <div class="sb-section text-truncate" title="{{ $company['name'] ?? '' }}">{{ $company['name'] ?? '' }}</div>
+            @if ($isStaff)
+            <a href="{{ route('companies') }}" class="sb-link sb-link-staff {{ request()->routeIs('companies*') ? 'active' : '' }}"><i class="mdi mdi-swap-horizontal"></i><span class="label">{{ $employer->hasCompany() ? 'เปลี่ยนบริษัท' : 'เลือกบริษัท' }}</span></a>
+            @endif
+            @if ($employer->hasCompany())
             <a href="{{ route('dashboard') }}" class="sb-link {{ request()->routeIs('dashboard') ? 'active' : '' }}"><i class="mdi mdi-view-dashboard"></i><span class="label">ภาพรวม</span></a>
             <a href="{{ route('workers') }}" class="sb-link {{ request()->routeIs('workers*') ? 'active' : '' }}"><i class="mdi mdi-account-multiple"></i><span class="label">แรงงานของบริษัท</span></a>
             <a href="{{ route('workers', ['expiring' => 'visa']) }}" class="sb-link {{ request()->routeIs('workers') && request('expiring') ? 'active' : '' }}"><i class="mdi mdi-bell-ring"></i><span class="label">เอกสารใกล้หมดอายุ</span></a>
+            @endif
+            @unless ($isStaff)
             <div class="sb-section">บัญชี</div>
             <a href="{{ route('account') }}" class="sb-link {{ request()->routeIs('account*') ? 'active' : '' }}"><i class="mdi mdi-account-circle"></i><span class="label">บัญชีของฉัน</span></a>
+            @endunless
         </nav>
         <div class="sb-user">
             <span class="avatar" style="width:36px;height:36px;font-size:15px">{{ $initial }}</span>
@@ -77,7 +85,7 @@
                         <span class="badge-soft badge-soft-primary mt-1 d-inline-block">{{ $company['name'] ?? '' }}</span>
                     </li>
                     <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item" href="{{ route('account') }}"><i class="mdi mdi-account-circle"></i> บัญชีของฉัน</a></li>
+                    @if ($isStaff)<li><a class="dropdown-item" href="{{ route('companies') }}"><i class="mdi mdi-swap-horizontal"></i> เปลี่ยนบริษัท</a></li>@else<li><a class="dropdown-item" href="{{ route('account') }}"><i class="mdi mdi-account-circle"></i> บัญชีของฉัน</a></li>@endif
                     <li>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
@@ -88,7 +96,11 @@
             </div>
         </header>
 
-        <div class="emp-ribbon"><i class="mdi mdi-domain"></i> <b>ระบบนายจ้าง</b> · ข้อมูลแรงงานของ {{ $company['name'] ?? '' }} เท่านั้น · ไม่ใช่ระบบ Admin ของ The Importer 168</div>
+        @if ($isStaff)
+            <div class="emp-ribbon emp-ribbon-staff"><i class="mdi mdi-account-key"></i> <b>มุมมองเจ้าหน้าที่</b> · {{ $employer->hasCompany() ? 'กำลังดูในฐานะบริษัท ' . ($company['name'] ?? '') : 'ยังไม่ได้เลือกบริษัท' }} · <a href="{{ route('companies') }}">เปลี่ยนบริษัท</a> · ทุกการดูถูกบันทึกในชื่อ {{ $user['name'] ?? '' }}</div>
+        @else
+            <div class="emp-ribbon"><i class="mdi mdi-domain"></i> <b>ระบบนายจ้าง</b> · ข้อมูลแรงงานของ {{ $company['name'] ?? '' }} เท่านั้น · ไม่ใช่ระบบ Admin ของ The Importer 168</div>
+        @endif
         <main class="app-content">
             @include('partials.flash')
             @yield('content')
