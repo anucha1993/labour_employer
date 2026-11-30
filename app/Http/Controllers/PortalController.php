@@ -233,6 +233,17 @@ class PortalController extends Controller
         });
     }
 
+    /** One worker's folder: the file list straight away (the profile stays at /workers/{id}). */
+    public function folder(int $id)
+    {
+        return $this->guarded(function () use ($id) {
+            $p = $this->api->worker($this->employer->token(), $id);
+            abort_unless($p, 404);
+
+            return view('documents.folder', ['p' => $p, 'zipMaxFiles' => 500, 'zipMaxBytes' => 1073741824]);
+        });
+    }
+
     /** Folders / files picked in the explorer as one zip. */
     public function zipSelection(Request $request)
     {

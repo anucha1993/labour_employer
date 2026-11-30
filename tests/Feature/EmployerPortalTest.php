@@ -281,6 +281,10 @@ class EmployerPortalTest extends TestCase
         $this->get('/documents?q=ZIN&status=job&only_files=1&sort=files')->assertOk();
         Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/documents?') && str_contains($r->url(), 'q=ZIN') && str_contains($r->url(), 'only_files=1') && str_contains($r->url(), 'sort=files') && str_contains($r->url(), 'status=job'));
 
+        $this->get('/documents')->assertSee(url('/documents/7'))->assertDontSee('href="' . url('/workers/7') . '" class="stretched-link"', false);
+        $this->get('/documents/7')->assertOk()->assertSee('AA1234567_Passport.pdf')->assertSee('data-kind="document" value="12"', false)->assertSee('action="' . url('/workers/7/zip') . '"', false)->assertSee('"keys"', false);
+        $this->get('/documents/8')->assertNotFound();
+
         $this->get('/documents/search?q=visa')->assertOk()->assertSee('AA7_Visa.pdf')->assertSee('data-kind="document" value="12"', false)->assertSee('Passport (2)');
         Http::assertSent(fn ($r) => str_contains($r->url(), '/documents/search?') && str_contains($r->url(), 'q=visa'));
 

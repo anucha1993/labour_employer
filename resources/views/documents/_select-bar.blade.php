@@ -19,7 +19,7 @@
 (function () {
     var bar = document.getElementById('dxSelBar');
     if (!bar) return;
-    var MAX_FILES = {{ (int) $maxFiles }}, MAX_BYTES = {{ (int) $maxBytes }};
+    var MAX_FILES = {{ (int) $maxFiles }}, MAX_BYTES = {{ (int) $maxBytes }}, DOC_FIELD = @json($documentField ?? 'documents');
     var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
     function human(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
     function key(b) { return b.dataset.kind + ':' + b.value; }
@@ -58,7 +58,7 @@
         var box = document.getElementById('dxSelInputs'); box.innerHTML = '';
         selected().forEach(function (b) {
             var i = document.createElement('input'); i.type = 'hidden';
-            i.name = (b.dataset.kind === 'labour' ? 'labours' : 'documents') + '[]'; i.value = b.value; box.appendChild(i);
+            i.name = (b.dataset.kind === 'labour' ? 'labours' : DOC_FIELD) + '[]'; i.value = b.value; box.appendChild(i);
         });
         var btn = document.getElementById('dxSelZip');
         setTimeout(function () { btn.disabled = false; btn.classList.remove('disabled'); }, 3000);

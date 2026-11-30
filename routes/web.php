@@ -34,6 +34,7 @@ Route::middleware('employer')->group(function () {
     Route::get('/workers', [PortalController::class, 'workers'])->name('workers');
     Route::get('/documents', [PortalController::class, 'documents'])->name('documents');
     Route::get('/documents/search', [PortalController::class, 'searchDocuments'])->name('documents.search');
+    Route::get('/documents/{id}', [PortalController::class, 'folder'])->whereNumber('id')->name('documents.folder');
     Route::post('/documents/zip', [PortalController::class, 'zipSelection'])->middleware('throttle:30,1')->name('documents.zip');
     Route::get('/workers/{id}', [PortalController::class, 'worker'])->whereNumber('id')->name('workers.show');
     Route::post('/workers/{id}/zip', [PortalController::class, 'zip'])->whereNumber('id')->middleware('throttle:30,1')->name('workers.zip');

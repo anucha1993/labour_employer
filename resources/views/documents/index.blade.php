@@ -64,7 +64,7 @@
         <div class="dx-grid folders mb-3" id="dxFolders">
             @foreach ($d['folders'] as $w)
                 <div class="dx-folder person {{ $w['files'] === 0 ? 'muted' : '' }}">
-                    <a href="{{ route('workers.show', $w['id']) }}" class="stretched-link" aria-label="เปิด {{ $w['full_name'] }}"></a>
+                    <a href="{{ route('documents.folder', $w['id']) }}" class="stretched-link" aria-label="เปิดโฟลเดอร์ {{ $w['full_name'] }}"></a>
                     @if ($w['files'] > 0)<label class="dx-check" title="เลือกโฟลเดอร์นี้"><input type="checkbox" class="dx-sel" data-kind="labour" value="{{ $w['id'] }}" data-files="{{ $w['files'] }}" data-bytes="{{ $w['bytes'] }}" aria-label="เลือก {{ $w['full_name'] }}"></label>@endif
                     <span class="ic">@if ($w['photo_url'])<img src="{{ $w['photo_url'] }}" alt="" loading="lazy">@else<i class="mdi mdi-account"></i>@endif</span>
                     <span class="body">
@@ -81,12 +81,12 @@
                 @foreach ($d['folders'] as $w)
                     <tr>
                         <td>@if ($w['files'] > 0)<label class="dx-check static"><input type="checkbox" class="dx-sel" data-kind="labour" value="{{ $w['id'] }}" data-files="{{ $w['files'] }}" data-bytes="{{ $w['bytes'] }}" aria-label="เลือก {{ $w['full_name'] }}"></label>@endif</td>
-                        <td class="fw-name"><a href="{{ route('workers.show', $w['id']) }}" class="text-reset"><i class="mdi mdi-folder text-warning"></i> {{ $w['full_name'] }}</a></td>
+                        <td class="fw-name"><a href="{{ route('documents.folder', $w['id']) }}" class="text-reset"><i class="mdi mdi-folder text-warning"></i> {{ $w['full_name'] }}</a></td>
                         <td class="text-mono">{{ $w['passport_number'] ?: '-' }}</td>
                         <td><span class="badge-soft badge-soft-{{ status_color($w['status']['job']) }}">{{ $w['status']['label_th'] }}</span></td>
                         <td class="text-end">{{ $w['files'] }}</td>
                         <td class="text-end d-none d-md-table-cell text-2">{{ $w['bytes_text'] }}</td>
-                        <td class="td-actions"><a href="{{ route('workers.show', $w['id']) }}" class="btn btn-soft btn-sm">เปิด</a></td>
+                        <td class="td-actions"><a href="{{ route('documents.folder', $w['id']) }}" class="btn btn-soft btn-sm"><i class="mdi mdi-folder"></i> เปิด</a> <a href="{{ route('workers.show', $w['id']) }}" class="btn btn-soft btn-sm" title="ข้อมูลแรงงาน"><i class="mdi mdi-account"></i></a></td>
                     </tr>
                 @endforeach
                 </tbody>
