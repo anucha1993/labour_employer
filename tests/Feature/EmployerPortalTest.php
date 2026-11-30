@@ -1,0 +1,176 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * Employer portal pages with the admin API faked.
+ */
+class EmployerPortalTest extends TestCase
+{
+    private const ADMIN = 'https://admin.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.admin.url' => self::ADMIN, 'services.admin.key' => 'secret-key']);
+    }
+
+    protected function loginResponse(): array
+    {
+        return ['ok' => true, 'token' => 'tok-123', 'expires_at' => now()->addHours(12)->toIso8601String(),
+            'user' => ['id' => 1, 'name' => 'คุณสมศรี', 'email' => 'hr@saenglin.test', 'role' => 'owner', 'role_label' => 'เจ้าของ / ผู้จัดการ', 'locale' => 'th', 'last_login_at' => null],
+            'company' => ['id' => 1, 'name' => 'แสงลินฟู้ดส์', 'name_en' => 'Saeng Lin Foods', 'type' => '', 'tax' => '', 'phone' => '', 'email' => '', 'contact_sale' => '']];
+    }
+
+    protected function dashboard(): array
+    {
+        $lbl = fn ($th) => ['th' => $th, 'en' => $th];
+
+        return ['ok' => true, 'company' => $this->loginResponse()['company'],
+            'summary' => ['total' => 12, 'job' => 10, 'resign' => 1, 'escape' => 1, 'joined_30' => 2],
+            'expiring' => ['visa' => ['label' => $lbl('วีซ่า'), 'within_days' => 90, 'count' => 3], 'passport' => ['label' => $lbl('หนังสือเดินทาง'), 'within_days' => 90, 'count' => 0], 'work' => ['label' => $lbl('ใบอนุญาตทำงาน'), 'within_days' => 30, 'count' => 1], 'ninety' => ['label' => $lbl('รายงานตัว 90 วัน'), 'within_days' => 15, 'count' => 2]],
+            'expiring_total' => 6,
+            'overdue' => ['visa' => ['label' => $lbl('วีซ่า'), 'count' => 1], 'passport' => ['label' => $lbl('หนังสือเดินทาง'), 'count' => 0], 'work' => ['label' => $lbl('ใบอนุญาตทำงาน'), 'count' => 0], 'ninety' => ['label' => $lbl('รายงานตัว 90 วัน'), 'count' => 0]],
+            'overdue_total' => 1,
+            'timeline' => ['keys' => ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'], 'labels' => ['ธ.ค. 69', 'ม.ค. 70', 'ก.พ. 70', 'มี.ค. 70', 'เม.ย. 70', 'พ.ค. 70'], 'series' => ['visa' => [1, 0, 2, 0, 0, 0], 'passport' => [0, 0, 0, 0, 0, 0], 'work' => [0, 1, 0, 0, 0, 0], 'ninety' => [2, 0, 0, 0, 0, 0]], 'totals' => [3, 1, 2, 0, 0, 0], 'peak' => 3],
+            'generated_at' => '2026-11-30T10:00:00+07:00'];
+    }
+
+    protected function workerRow(): array
+    {
+        $d = fn ($date, $days, $level) => ['date' => $date, 'text' => $date ? date('d/m/Y', strtotime($date)) : '-', 'days_left' => $days, 'level' => $level];
+
+        return ['id' => 7, 'full_name' => 'Mr MYO MIN AUNG', 'name' => 'MYO MIN AUNG', 'passport_number' => 'AA1234567', 'nationality' => 'myanmar', 'nationality_th' => 'พม่า', 'sex' => 'male', 'sex_label' => 'ชาย',
+            'status' => ['job' => 'job', 'label_th' => 'ทำงาน', 'label_en' => 'Employed'], 'job_date_start' => '2025-01-15', 'job_date_start_text' => '15/01/2025',
+            'passport' => $d('2026-11-01', -29, 'expired'), 'visa' => $d('2026-12-20', 20, 'warning'), 'work_permit' => ['number' => 'WP-1'] + $d('2027-02-10', 72, 'ok'), 'ninety_day' => $d('2026-12-05', 5, 'critical'), 'photo_url' => null];
+    }
+
+    protected function profile(): array
+    {
+        $sec = fn ($end, $days, $level) => ['date_start' => null, 'date_start_text' => '-', 'date_end' => $end, 'date_end_text' => $end ? date('d/m/Y', strtotime($end)) : '-', 'days_left' => $days, 'level' => $level, 'warn_days' => 30];
+
+        return ['id' => 7, 'passport_number' => 'AA1234567', 'prefix' => 'Mr', 'name' => 'MYO MIN AUNG', 'full_name' => 'Mr MYO MIN AUNG', 'sex' => 'male', 'sex_label' => 'ชาย', 'birthday' => '1997-12-06', 'birthday_text' => '06/12/1997', 'age_text' => '28 ปี 11 เดือน', 'labour_number' => 'L-1',
+            'nationality' => ['code' => 'myanmar', 'name_th' => 'พม่า', 'name_en' => 'Myanmar'],
+            'status' => ['enabled' => true, 'job' => 'job', 'active' => true, 'label_th' => 'ทำงาน', 'label_en' => 'Employed', 'job_date_start' => '2025-01-15', 'job_date_start_text' => '15/01/2025', 'resign_date' => null, 'escape_date' => null],
+            'employer' => ['id' => 1, 'name' => 'แสงลินฟู้ดส์'],
+            'passport' => ['number' => 'AA1234567'] + $sec('2026-11-01', -29, 'expired'),
+            'visa' => ['number' => 'V-1', 'date_in' => null, 'date_in_text' => '-'] + $sec('2026-12-20', 20, 'warning'),
+            'work_permit' => ['number' => 'WP-1', 'labour_number' => ''] + $sec('2027-02-10', 72, 'ok'),
+            'ninety_day' => ['tm_number' => ''] + $sec('2026-12-05', 5, 'critical'),
+            'alerts' => [['type' => 'ninety_day', 'label_th' => 'รายงานตัว 90 วัน', 'label_en' => '90-Day Report', 'date_end' => '2026-12-05', 'date_end_text' => '05/12/2026', 'days_left' => 5, 'level' => 'critical']],
+            'photo_url' => null,
+            'documents' => [['key' => '12', 'name' => 'Passport', 'file_name' => 'AA1234567_Passport.pdf', 'ext' => 'pdf', 'is_image' => false, 'size' => 120000, 'size_text' => '117 KB', 'updated_at' => null]],
+            'generated_at' => '2026-11-30T10:00:00+07:00'];
+    }
+
+    protected function fakeAll(array $overrides = []): void
+    {
+        Http::fake(array_replace([
+            self::ADMIN . '/api/portal/employer/login' => Http::response($this->loginResponse()),
+            self::ADMIN . '/api/portal/employer/dashboard' => Http::response($this->dashboard()),
+            self::ADMIN . '/api/portal/employer/workers?*' => Http::response(['ok' => true, 'total' => 1, 'page' => 1, 'per_page' => 25, 'last_page' => 1, 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15], 'workers' => [$this->workerRow()]]),
+            self::ADMIN . '/api/portal/employer/workers/7/documents/12/link' => Http::response(['ok' => true, 'key' => '12', 'name' => 'Passport', 'file_name' => 'x.pdf', 'url' => self::ADMIN . '/portal-file/7/12?signature=abc', 'expires_at' => '2026-11-30T10:15:00+07:00']),
+            self::ADMIN . '/api/portal/employer/workers/7/documents/nope/link' => Http::response(['message' => 'document_not_found'], 404),
+            self::ADMIN . '/api/portal/employer/workers/7' => Http::response(['ok' => true, 'profile' => $this->profile()]),
+            self::ADMIN . '/api/portal/employer/workers/8' => Http::response(['message' => 'worker_not_found'], 404),
+            self::ADMIN . '/api/portal/employer/me' => Http::response(['ok' => true, 'user' => $this->loginResponse()['user'], 'company' => $this->loginResponse()['company']]),
+            self::ADMIN . '/api/portal/employer/me/password' => Http::sequence()->push(['ok' => true])->push(['message' => 'current_password_wrong'], 422),
+            self::ADMIN . '/api/portal/employer/logout' => Http::response(['ok' => true]),
+            self::ADMIN . '/api/portal/employer/password/forgot' => Http::response(['ok' => true]),
+            self::ADMIN . '/api/portal/employer/password/set' => Http::sequence()->push(['ok' => true, 'email' => 'hr@saenglin.test', 'company' => ['name' => 'แสงลินฟู้ดส์']])->push(['message' => 'link_invalid'], 422),
+        ], $overrides));
+    }
+
+    protected function login(): void
+    {
+        $this->post('/login', ['email' => 'HR@SaengLin.test', 'password' => 'Secret123!'])->assertRedirect();
+    }
+
+    public function test_guest_pages_and_login_errors()
+    {
+        $this->get('/')->assertRedirect('/login');
+        $this->get('/workers')->assertRedirect('/login');
+        $this->get('/login')->assertOk()->assertSee('เข้าสู่ระบบนายจ้าง')->assertSee('ลืมรหัสผ่าน');
+        $this->get('/password/forgot')->assertOk()->assertSee('ส่งลิงก์ตั้งรหัสผ่านใหม่');
+        $this->get('/password/set/abc123')->assertOk()->assertSee('ตั้งรหัสผ่าน');
+
+        // Http::fake() keeps the first stub per URL, so the admin answers are scripted as one sequence.
+        Http::fake([self::ADMIN . '/api/portal/employer/login' => Http::sequence()
+            ->push(['message' => 'invalid_credentials'], 422)
+            ->push(['message' => 'account_locked'], 423)
+            ->push(['message' => 'password_not_set'], 422)
+            ->push($this->loginResponse())]);
+        $this->from('/login')->post('/login', ['email' => 'x@y.test', 'password' => 'bad'])->assertRedirect('/login')->assertSessionHasErrors(['email' => 'อีเมลหรือรหัสผ่านไม่ถูกต้อง']);
+        $this->from('/login')->post('/login', ['email' => 'x@y.test', 'password' => 'bad'])->assertSessionHasErrors('email');
+        $this->assertStringContainsString('ล็อกชั่วคราว', session('errors')->first('email'));
+        $this->from('/login')->post('/login', ['email' => 'x@y.test', 'password' => 'bad'])->assertSessionHasErrors('email');
+        $this->assertStringContainsString('ยังไม่ได้ตั้งรหัสผ่าน', session('errors')->first('email'));
+
+        // the shared key is sent, the browser's IP is forwarded, the e-mail is lower-cased
+        $this->post('/login', ['email' => 'HR@SaengLin.test', 'password' => 'Secret123!'])->assertRedirect('/workers'); // intended page from the guest redirect above
+        Http::assertSent(fn ($r) => $r->hasHeader('X-Portal-Key', 'secret-key') && $r->hasHeader('X-Client-Ip') && $r['email'] === 'hr@saenglin.test');
+    }
+
+    public function test_dashboard_workers_detail_documents_and_account()
+    {
+        $this->fakeAll();
+        $this->login();
+
+        $this->get('/login')->assertRedirect('/'); // already in
+
+        $this->get('/')->assertOk()->assertSee('แสงลินฟู้ดส์')->assertSee('กำลังทำงาน')->assertSee('เอกสารใกล้หมดอายุ')->assertSee('id="chTimeline"', false)->assertSee('expiring=visa&amp;within=90', false);
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/dashboard') && $r->hasHeader('X-Employer-Token', 'tok-123'));
+
+        $res = $this->get('/workers?expiring=visa&within=30&sort=visa_end&dir=desc')->assertOk();
+        $res->assertSee('Mr MYO MIN AUNG')->assertSee('AA1234567')->assertSee('หมดอายุแล้ว 29 วัน')->assertSee('เหลือ 20 วัน')->assertSee('วีซ่าใกล้หมดอายุภายใน 30 วัน');
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/workers?') && str_contains($r->url(), 'expiring=visa') && str_contains($r->url(), 'within=30') && str_contains($r->url(), 'sort=visa_end') && str_contains($r->url(), 'status=job'));
+
+        $this->get('/workers/7')->assertOk()->assertSee('Mr MYO MIN AUNG')->assertSee('ต้องดำเนินการ')->assertSee('AA1234567_Passport.pdf')->assertDontSee('TOP MANPOWER');
+        $this->get('/workers/8')->assertNotFound();
+
+        $this->get('/workers/7/documents/12')->assertRedirect(self::ADMIN . '/portal-file/7/12?signature=abc');
+        $this->get('/workers/7/documents/nope')->assertNotFound();
+
+        $this->get('/account')->assertOk()->assertSee('hr@saenglin.test')->assertSee('เปลี่ยนรหัสผ่าน');
+        $this->post('/account/password', ['current_password' => 'Secret123!', 'password' => 'NewPass123', 'password_confirmation' => 'NewPass123'])->assertRedirect('/account');
+        $this->from('/account')->post('/account/password', ['current_password' => 'bad', 'password' => 'NewPass123', 'password_confirmation' => 'NewPass123'])->assertSessionHasErrors('current_password');
+
+        $this->post('/logout')->assertRedirect('/login');
+        $this->get('/')->assertRedirect('/login');
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/logout'));
+    }
+
+    public function test_expired_token_sends_the_employer_back_to_login()
+    {
+        $this->fakeAll(['https://admin.test/api/portal/employer/dashboard' => Http::response(['message' => 'unauthenticated'], 401)]);
+        $this->login();
+        $this->get('/')->assertRedirect('/login');
+        $this->assertStringContainsString('หมดเวลาการใช้งาน', session('error'));
+        $this->get('/workers')->assertRedirect('/login');
+    }
+
+    public function test_an_admin_outage_shows_a_friendly_page()
+    {
+        $this->fakeAll(['https://admin.test/api/portal/employer/dashboard' => Http::response('boom', 500)]);
+        $this->login();
+        $this->get('/')->assertStatus(503)->assertSee('ไม่สามารถเชื่อมต่อ');
+    }
+
+    public function test_password_links_and_forgot()
+    {
+        $this->fakeAll();
+        $this->from('/password/set/abc123')->post('/password/set/abc123', ['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors('password');
+        $this->post('/password/set/abc123', ['password' => 'Secret123!', 'password_confirmation' => 'Secret123!'])->assertRedirect('/login');
+        $this->assertStringContainsString('hr@saenglin.test', session('success'));
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/password/set') && $r['token'] === 'abc123');
+
+        $this->post('/password/set/bad', ['password' => 'Secret123!', 'password_confirmation' => 'Secret123!'])->assertRedirect('/login');
+        $this->assertStringContainsString('ลิงก์นี้ใช้ไม่ได้แล้ว', session('error'));
+
+        $this->post('/password/forgot', ['email' => 'hr@saenglin.test'])->assertRedirect('/login');
+        $this->assertStringContainsString('ส่งลิงก์', session('success'));
+    }
+}

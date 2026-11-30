@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Thin client for the admin system's employer API (admin.importer168.com /api/portal/employer/*).
+ * Two secrets travel server-to-server only: the shared portal key (X-Portal-Key) and, once logged in,
+ * the employer's session token (X-Employer-Token). The browser never sees either.
+ */
+class AdminApi
+{
+    public function __construct(
+        private readonly string $baseUrl,
+        private readonly string $key,
+        private readonly int $timeout = 20,
+    ) {
+    }
+
+    public static function fromConfig(): self
+    {
+        return new self(
+            rtrim((string) config('services.admin.url'), '/'),
+            (string) config('services.admin.key'),
+            (int) config('services.admin.timeout', 20),
+        );
+    }
+
+    public function configured(): bool
+    {
+        return $this->baseUrl !== '' && $this->key !== '';
+    }
+
+    // ------------------------------------------------------------------ auth
+
+    /**
+     * @return array{token:string, expires_at:string, user:array, company:array}
+     *
+     * @throws AdminApiException invalid_credentials | password_not_set | account_disabled | account_locked | throttled | unavailable
+     */
+    public function login(string $email, string $password, ?string $clientIp = null, ?string $agent = null): array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $http
+            ->withHeaders(array_filter(['X-Client-Ip' => $clientIp, 'X-Client-Agent' => $agent]))
+            ->post('/api/portal/employer/login', ['email' => $email, 'password' => $password]));
+
+        if (in_array($res->status(), [422, 403, 423], true)) {
+            $code = (string) ($res->json('message') ?: 'invalid_credentials');
+            throw new AdminApiException(in_array($code, ['invalid_credentials', 'password_not_set', 'account_disabled', 'account_locked'], true) ? $code : 'invalid_credentials', $res->status());
+        }
+        if ($res->status() === 429) {
+            throw new AdminApiException('throttled', 429);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
+    /** Set the password from an invite / reset link. Returns company + email, or null when the link is bad. */
+    public function setPassword(string $token, string $password): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $http->post('/api/portal/employer/password/set', ['token' => $token, 'password' => $password]));
+        if ($res->status() === 422) {
+            return null;
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
+    public function forgot(string $email, ?string $clientIp = null): void
+    {
+        $res = $this->send(fn (PendingRequest $http) => $http->withHeaders(array_filter(['X-Client-Ip' => $clientIp]))->post('/api/portal/employer/password/forgot', ['email' => $email]));
+        if ($res->status() === 429) {
+            throw new AdminApiException('throttled', 429);
+        }
+        $this->guard($res);
+    }
+
+    public function logout(string $token): void
+    {
+        try {
+            $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->post('/api/portal/employer/logout'));
+        } catch (AdminApiException $e) {
+            // the local session is dropped anyway
+        }
+    }
+
+    /** Current user + company, or null when the token is no longer valid (the portal then logs out). */
+    public function me(string $token): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->get('/api/portal/employer/me'));
+        if ($res->status() === 401) {
+            return null;
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
+    /** @return bool false when the current password was wrong */
+    public function changePassword(string $token, string $current, string $new): bool
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->patch('/api/portal/employer/me/password', ['current_password' => $current, 'password' => $new]));
+        if ($res->status() === 422) {
+            return false;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return true;
+    }
+
+    // ------------------------------------------------------------------ data
+
+    public function dashboard(string $token): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/dashboard'));
+    }
+
+    public function workers(string $token, array $filters): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/workers', $filters));
+    }
+
+    /** Worker profile, or null when it is not this employer's worker. */
+    public function worker(string $token, int $id): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->get("/api/portal/employer/workers/{$id}"));
+        if ($res->status() === 404) {
+            return null;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return (array) $res->json('profile');
+    }
+
+    /** @return array{url:string, name:string, file_name:string, expires_at:string}|null */
+    public function documentLink(string $token, int $id, string $key): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->get("/api/portal/employer/workers/{$id}/documents/" . rawurlencode($key) . '/link'));
+        if ($res->status() === 404) {
+            return null;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
+    // ------------------------------------------------------------------
+
+    private function authed(string $token, callable $call): array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $call($this->auth($http, $token)));
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
+    private function auth(PendingRequest $http, string $token): PendingRequest
+    {
+        return $http->withHeaders(['X-Employer-Token' => $token, 'X-Client-Ip' => request()->ip()]);
+    }
+
+    private function send(callable $call): Response
+    {
+        if (! $this->configured()) {
+            throw new AdminApiException('not_configured', 503);
+        }
+        try {
+            return $call(Http::baseUrl($this->baseUrl)
+                ->acceptJson()
+                ->asJson()
+                ->withHeaders(['X-Portal-Key' => $this->key])
+                ->timeout($this->timeout)
+                // Retry only network failures and 5xx: a 422 (wrong password) must not be sent twice.
+                ->retry(2, 300, fn ($e) => $e instanceof ConnectionException || ($e instanceof RequestException && $e->response->serverError()), throw: false));
+        } catch (ConnectionException $e) {
+            report($e);
+            throw new AdminApiException('unavailable', 503, $e);
+        }
+    }
+
+    private function guard(Response $res): void
+    {
+        if ($res->successful()) {
+            return;
+        }
+        logger()->error('Admin API error', ['status' => $res->status(), 'body' => mb_substr($res->body(), 0, 500)]);
+        throw new AdminApiException($res->status() === 401 ? 'bad_key' : 'unavailable', 503);
+    }
+}

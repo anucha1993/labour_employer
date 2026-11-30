@@ -1,0 +1,35 @@
+# Importer 168 – Employer portal (employer.importer168.com)
+
+เว็บสำหรับ **นายจ้าง** เข้าดูข้อมูลแรงงานต่างด้าวของบริษัทตัวเอง (เน้นเดสก์ท็อป) แยกจาก portal แรงงาน (`labour_portal`, มือถือ)
+และระบบ Admin (`labour_tip`, admin.importer168.com) ซึ่งเป็นระบบหลัก
+
+- **ไม่มีฐานข้อมูลของตัวเอง** ทุกอย่างอ่านจาก Admin ผ่าน `/api/portal/employer/*` (session/cache เป็นไฟล์)
+- บัญชีนายจ้างสร้างและจัดการได้เฉพาะในระบบ Admin (เมนู บริษัท → บัญชีนายจ้าง) ที่นี่ทำได้แค่ login, ลืมรหัสผ่าน, ตั้งรหัสผ่านจากลิงก์ในอีเมล, เปลี่ยนรหัสผ่านตัวเอง
+- Login = อีเมล + รหัสผ่าน; ล็อกชั่วคราว 15 นาทีเมื่อผิด 5 ครั้ง (ฝั่ง Admin) + throttle ฝั่งนี้; token หมดอายุ 12 ชม.
+- ทุกการดู/ดาวน์โหลดถูกบันทึกที่ Admin (`employer_access_logs`) และแสดงในหน้า บัญชีนายจ้าง
+
+## หน้า
+| URL | หน้า |
+|---|---|
+| `/login`, `/password/forgot`, `/password/set/{token}` | เข้าสู่ระบบ, ลืมรหัสผ่าน, ตั้งรหัสผ่านจากลิงก์เชิญ/รีเซ็ต |
+| `/` | ภาพรวม: กำลังทำงาน, ใกล้หมดอายุแยกประเภท (ตาม threshold ที่ Admin ตั้ง), เลยกำหนด, กราฟงานต่ออายุ 6 เดือน (Chart.js) |
+| `/workers` | รายชื่อ: ค้นหา, แท็บสถานะ, กรองเอกสารใกล้หมด/หมดแล้ว, เรียงตามวันหมดอายุ, แบ่งหน้า |
+| `/workers/{id}` | รายละเอียด: การ์ดพาสปอร์ต/วีซ่า/ใบอนุญาต/90 วัน + ไฟล์เอกสาร (`/workers/{id}/documents/{key}` redirect ไปลิงก์ signed 15 นาทีบนโดเมน Admin) |
+| `/account` | ข้อมูลบัญชี + เปลี่ยนรหัสผ่าน |
+
+## โครง
+`app/Services/AdminApi.php` (ตัวเรียก API: X-Portal-Key + X-Employer-Token + X-Client-Ip, retry เฉพาะ network/5xx),
+`AdminApiException.php` (รหัส → ข้อความไทย), `EmployerSession.php` (token/user/company ใน session),
+middleware `employer` / `employer.guest` (`bootstrap/app.php`), `app/Http/Controllers/{AuthController,PortalController}.php`,
+views ใน `resources/views` ใช้ดีไซน์เดียวกับ Admin (`public/css/labour.css`, `js/labour.js`, bootstrap, mdi คัดลอกมาจาก labour_tip) + `public/css/employer.css`
+
+## ตั้งค่า
+```
+ADMIN_API_URL=https://admin.importer168.com
+ADMIN_API_KEY=   # ต้องเท่ากับ PORTAL_API_KEY ใน .env ของ Admin
+SESSION_DRIVER=file  CACHE_STORE=file  QUEUE_CONNECTION=sync
+```
+ฝั่ง Admin ตั้ง `EMPLOYER_PORTAL_URL=https://employer.importer168.com` (ลิงก์ในอีเมลเชิญ) และรัน migration `2026_11_30_000001_create_company_users_tables`
+
+## ทดสอบ
+`php artisan test` (API ของ Admin ถูก fake ด้วย `Http::fake`) · ทดสอบจริงบนเครื่อง: Admin `php artisan serve --port=8765`, ที่นี่ `php artisan serve --port=8767` โดย `ADMIN_API_URL=http://127.0.0.1:8765`
