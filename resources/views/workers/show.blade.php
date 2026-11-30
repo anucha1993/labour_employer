@@ -83,16 +83,29 @@
         @endforeach
     </div>
 
-    <div class="card">
-        <div class="card-header flex-wrap"><h5 class="card-title"><i class="mdi mdi-folder text-warning"></i> ไฟล์เอกสาร ({{ count($p['documents']) }})</h5><span class="text-2 small ms-auto">ลิงก์เปิดไฟล์ใช้ได้ 15 นาที การดาวน์โหลดถูกบันทึกไว้</span></div>
+    <form method="POST" action="{{ route('workers.zip', $p['id']) }}" class="card" id="docZipForm" target="_blank" data-no-loader>
+        @csrf
+        <div class="card-header flex-wrap gap-2">
+            <h5 class="card-title"><i class="mdi mdi-folder text-warning"></i> ไฟล์เอกสาร ({{ count($p['documents']) }})</h5>
+            @if ($p['documents'])
+                <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+                    <span class="text-2 small" id="docZipCount">เลือกไฟล์เพื่อดาวน์โหลดรวมเป็น zip</span>
+                    <button type="button" class="btn btn-soft btn-sm" id="docZipAll"><i class="mdi mdi-check-all"></i> เลือกทั้งหมด</button>
+                    <button type="submit" class="btn btn-primary btn-sm" id="docZipBtn" disabled><i class="mdi mdi-zip-box"></i> ดาวน์โหลด zip</button>
+                </div>
+            @else
+                <span class="text-2 small ms-auto">ลิงก์เปิดไฟล์ใช้ได้ 15 นาที การดาวน์โหลดถูกบันทึกไว้</span>
+            @endif
+        </div>
         @if (! $p['documents'])
             <div class="empty-state"><i class="mdi mdi-folder-outline"></i><div class="fw-semibold mt-2">ยังไม่มีไฟล์เอกสารของคนนี้</div></div>
         @else
             <div class="table-wrap"><table class="table table-modern mb-0">
-                <thead><tr><th style="width:40px"></th><th>ชื่อเอกสาร</th><th>ไฟล์</th><th class="d-none d-md-table-cell">ขนาด</th><th class="d-none d-md-table-cell">อัปเดต</th><th></th></tr></thead>
+                <thead><tr><th style="width:36px"><input type="checkbox" class="form-check-input" id="docZipHead" aria-label="เลือกทั้งหมด"></th><th style="width:40px"></th><th>ชื่อเอกสาร</th><th>ไฟล์</th><th class="d-none d-md-table-cell">ขนาด</th><th class="d-none d-md-table-cell">อัปเดต</th><th></th></tr></thead>
                 <tbody>
                 @foreach ($p['documents'] as $doc)
                     <tr>
+                        <td><input type="checkbox" class="form-check-input doc-sel" name="keys[]" value="{{ $doc['key'] }}" aria-label="เลือก {{ $doc['name'] }}"></td>
                         <td><i class="mdi {{ $doc['is_image'] ? 'mdi-file-image text-info' : 'mdi-file-pdf text-danger' }} fs-5"></i></td>
                         <td class="fw-name">{{ $doc['name'] }}</td>
                         <td class="text-2">{{ $doc['file_name'] }}</td>
@@ -103,6 +116,26 @@
                 @endforeach
                 </tbody>
             </table></div>
+            <div class="card-footer text-2 small">ลิงก์เปิดไฟล์และไฟล์ zip ใช้ได้ 15 นาที การดาวน์โหลดถูกบันทึกไว้</div>
         @endif
-    </div>
+    </form>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.doc-sel')); if (!boxes.length) return;
+    var head = document.getElementById('docZipHead'), btn = document.getElementById('docZipBtn'), count = document.getElementById('docZipCount');
+    function sync() {
+        var n = boxes.filter(function (b) { return b.checked; }).length;
+        btn.disabled = n === 0;
+        count.textContent = n ? 'เลือกแล้ว ' + n + ' ไฟล์' : 'เลือกไฟล์เพื่อดาวน์โหลดรวมเป็น zip';
+        head.checked = n === boxes.length; head.indeterminate = n > 0 && n < boxes.length;
+    }
+    boxes.forEach(function (b) { b.addEventListener('change', sync); });
+    head.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = head.checked; }); sync(); });
+    document.getElementById('docZipAll').addEventListener('click', function () { boxes.forEach(function (b) { b.checked = true; }); sync(); });
+    document.getElementById('docZipForm').addEventListener('submit', function () { setTimeout(function () { btn.disabled = false; btn.classList.remove('disabled'); }, 3000); });
+})();
+</script>
+@endpush

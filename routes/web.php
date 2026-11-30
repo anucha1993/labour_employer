@@ -33,6 +33,7 @@ Route::middleware('employer')->group(function () {
     Route::post('/companies/{id}', [PortalController::class, 'selectCompany'])->whereNumber('id')->name('companies.select');
     Route::get('/workers', [PortalController::class, 'workers'])->name('workers');
     Route::get('/workers/{id}', [PortalController::class, 'worker'])->whereNumber('id')->name('workers.show');
+    Route::post('/workers/{id}/zip', [PortalController::class, 'zip'])->whereNumber('id')->middleware('throttle:30,1')->name('workers.zip');
     Route::get('/workers/{id}/documents/{key}', [PortalController::class, 'document'])->whereNumber('id')->where('key', '[A-Za-z0-9_-]+')->name('workers.document');
     Route::get('/reports', [PortalController::class, 'reports'])->name('reports');
     Route::post('/reports/count', [PortalController::class, 'reportCount'])->middleware('throttle:120,1')->name('reports.count');

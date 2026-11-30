@@ -74,6 +74,7 @@ class EmployerPortalTest extends TestCase
             self::ADMIN . '/api/portal/employer/workers?*' => Http::response(['ok' => true, 'total' => 1, 'page' => 1, 'per_page' => 25, 'last_page' => 1, 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15], 'workers' => [$this->workerRow()]]),
             self::ADMIN . '/api/portal/employer/workers/7/documents/12/link' => Http::response(['ok' => true, 'key' => '12', 'name' => 'Passport', 'file_name' => 'x.pdf', 'url' => self::ADMIN . '/portal-file/7/12?signature=abc', 'expires_at' => '2026-11-30T10:15:00+07:00']),
             self::ADMIN . '/api/portal/employer/workers/7/documents/nope/link' => Http::response(['message' => 'document_not_found'], 404),
+            self::ADMIN . '/api/portal/employer/workers/7/zip' => Http::sequence()->push(['ok' => true, 'url' => self::ADMIN . '/portal-zip/7?keys=12&signature=abc', 'files' => 1, 'file_name' => 'x.zip', 'expires_at' => '2026-11-30T10:15:00+07:00'])->push(['message' => 'document_not_found'], 404),
             self::ADMIN . '/api/portal/employer/workers/7' => Http::response(['ok' => true, 'profile' => $this->profile()]),
             self::ADMIN . '/api/portal/employer/workers/8' => Http::response(['message' => 'worker_not_found'], 404),
             self::ADMIN . '/api/portal/employer/me' => Http::response(['ok' => true, 'user' => $this->loginResponse()['user'], 'company' => $this->loginResponse()['company']]),
@@ -132,6 +133,12 @@ class EmployerPortalTest extends TestCase
         $this->get('/workers/8')->assertNotFound();
 
         $this->get('/workers/7/documents/12')->assertRedirect(self::ADMIN . '/portal-file/7/12?signature=abc');
+        $this->get('/workers/7')->assertSee('name="keys[]" value="12"', false)->assertSee('ดาวน์โหลด zip');
+        $this->post('/workers/7/zip', ['keys' => ['12']])->assertRedirect(self::ADMIN . '/portal-zip/7?keys=12&signature=abc');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/workers/7/zip') && $r['keys'] === ['12']);
+        $this->from('/workers/7')->post('/workers/7/zip', ['keys' => ['nope']])->assertRedirect('/workers/7');
+        $this->assertStringContainsString('ไม่พบไฟล์', session('error'));
+        $this->from('/workers/7')->post('/workers/7/zip', [])->assertSessionHasErrors('keys');
         $this->get('/workers/7/documents/nope')->assertNotFound();
 
         $this->get('/account')->assertOk()->assertSee('hr@saenglin.test')->assertSee('เปลี่ยนรหัสผ่าน');

@@ -197,6 +197,21 @@ class PortalController extends Controller
         });
     }
 
+    /** Chosen files of one worker as a zip: the admin streams it from a signed link. */
+    public function zip(Request $request, int $id)
+    {
+        $data = $request->validate(['keys' => ['required', 'array', 'min:1', 'max:200'], 'keys.*' => ['string', 'max:60']], ['keys.required' => 'กรุณาเลือกไฟล์อย่างน้อย 1 ไฟล์']);
+
+        return $this->guarded(function () use ($id, $data) {
+            $link = $this->api->zipLink($this->employer->token(), $id, $data['keys']);
+            if (! $link) {
+                return redirect()->route('workers.show', $id)->with('error', 'ไม่พบไฟล์ที่เลือก');
+            }
+
+            return redirect()->away($link['url']);
+        });
+    }
+
     public function account()
     {
         return $this->guarded(function () {

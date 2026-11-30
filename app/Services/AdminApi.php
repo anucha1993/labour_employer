@@ -276,6 +276,21 @@ class AdminApi
         return (array) $res->json('profile');
     }
 
+    /** Signed zip link for the chosen document keys, or null when none belong to this worker. */
+    public function zipLink(string $token, int $id, array $keys): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->post("/api/portal/employer/workers/{$id}/zip", ['keys' => array_values($keys)]));
+        if ($res->status() === 404) {
+            return null;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
     /** @return array{url:string, name:string, file_name:string, expires_at:string}|null */
     public function documentLink(string $token, int $id, string $key): ?array
     {
