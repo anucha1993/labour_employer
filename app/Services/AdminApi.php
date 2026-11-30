@@ -276,6 +276,32 @@ class AdminApi
         return (array) $res->json('profile');
     }
 
+    /** Document explorer root: folders (workers) with counts + company totals. */
+    public function documents(string $token, array $filters): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/documents', $filters));
+    }
+
+    public function searchDocuments(string $token, string $q, string $type = ''): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/documents/search', array_filter(['q' => $q, 'type' => $type])));
+    }
+
+    /** Signed zip link for whole folders and/or single files; null when nothing of the company was selected. */
+    public function zipSelection(string $token, array $labours, array $documents): ?array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->post('/api/portal/employer/documents/zip', ['labours' => array_values($labours), 'documents' => array_values($documents)]));
+        if ($res->status() === 404) {
+            return null;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
     /** Signed zip link for the chosen document keys, or null when none belong to this worker. */
     public function zipLink(string $token, int $id, array $keys): ?array
     {

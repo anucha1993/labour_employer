@@ -48,6 +48,7 @@
             <a href="{{ route('dashboard') }}" class="sb-link {{ request()->routeIs('dashboard') ? 'active' : '' }}"><i class="mdi mdi-view-dashboard"></i><span class="label">ภาพรวม</span></a>
             <a href="{{ route('workers') }}" class="sb-link {{ request()->routeIs('workers*') ? 'active' : '' }}"><i class="mdi mdi-account-multiple"></i><span class="label">แรงงานของบริษัท</span></a>
             <a href="{{ route('workers', ['expiring' => 'visa']) }}" class="sb-link {{ request()->routeIs('workers') && request('expiring') ? 'active' : '' }}"><i class="mdi mdi-bell-ring"></i><span class="label">เอกสารใกล้หมดอายุ</span></a>
+            <a href="{{ route('documents') }}" class="sb-link {{ request()->routeIs('documents*') ? 'active' : '' }}"><i class="mdi mdi-folder"></i><span class="label">คลังเอกสาร</span></a>
             <a href="{{ route('reports') }}" class="sb-link {{ request()->routeIs('reports*') ? 'active' : '' }}"><i class="mdi mdi-file-chart"></i><span class="label">รายงาน</span></a>
             @endif
             <div class="sb-section">บัญชี</div>

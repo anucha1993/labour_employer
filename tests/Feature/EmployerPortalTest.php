@@ -265,6 +265,32 @@ class EmployerPortalTest extends TestCase
         $this->from('/reports')->post('/reports', ['format' => 'docx'])->assertSessionHasErrors('format');
     }
 
+    public function test_document_explorer_folders_search_and_multi_zip()
+    {
+        $folder = fn ($id, $name, $files) => ['id' => $id, 'full_name' => 'Mr ' . $name, 'name' => $name, 'passport_number' => 'AA' . $id, 'status' => ['job' => 'job', 'label_th' => 'ทำงาน'], 'files' => $files, 'bytes' => $files * 1000, 'bytes_text' => $files . ' KB', 'photo_url' => null];
+        $root = ['ok' => true, 'total' => 2, 'page' => 1, 'per_page' => 60, 'last_page' => 1, 'stats' => ['workers' => 2, 'files' => 3, 'bytes' => 3000, 'bytes_text' => '3 KB', 'types' => [['name' => 'Passport', 'count' => 2], ['name' => 'Visa', 'count' => 1]]], 'zip_max_files' => 500, 'zip_max_bytes' => 1073741824, 'folders' => [$folder(7, 'MYO MIN AUNG', 2), $folder(8, 'ZIN MAR', 1)]];
+        $this->fakeAll([
+            self::ADMIN . '/api/portal/employer/documents?*' => Http::response($root),
+            self::ADMIN . '/api/portal/employer/documents' => Http::response($root),
+            self::ADMIN . '/api/portal/employer/documents/search?*' => Http::response(['ok' => true, 'total' => 1, 'files' => [['key' => '12', 'id' => 12, 'name' => 'Visa', 'file_name' => 'AA7_Visa.pdf', 'ext' => 'pdf', 'is_image' => false, 'size' => 1000, 'size_text' => '1 KB', 'updated_at' => null, 'labour' => ['id' => 7, 'full_name' => 'Mr MYO MIN AUNG', 'passport_number' => 'AA7']]]]),
+            self::ADMIN . '/api/portal/employer/documents/zip' => Http::sequence()->push(['ok' => true, 'url' => self::ADMIN . '/portal-zip-selection?labours=7,8&documents=12&signature=abc', 'labours' => 2, 'documents' => 1, 'expires_at' => 'x'])->push(['message' => 'document_not_found'], 404),
+        ]);
+        $this->login();
+
+        $this->get('/documents')->assertOk()->assertSee('คลังเอกสาร')->assertSee('Mr MYO MIN AUNG')->assertSee('2 ไฟล์')->assertSee('data-kind="labour" value="7"', false)->assertSee('id="dxSelBar"', false)->assertSee('Passport <b>2</b>', false);
+        $this->get('/documents?q=ZIN&status=job&only_files=1&sort=files')->assertOk();
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/documents?') && str_contains($r->url(), 'q=ZIN') && str_contains($r->url(), 'only_files=1') && str_contains($r->url(), 'sort=files') && str_contains($r->url(), 'status=job'));
+
+        $this->get('/documents/search?q=visa')->assertOk()->assertSee('AA7_Visa.pdf')->assertSee('data-kind="document" value="12"', false)->assertSee('Passport (2)');
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/documents/search?') && str_contains($r->url(), 'q=visa'));
+
+        $this->post('/documents/zip', ['labours' => [7, 8], 'documents' => [12]])->assertRedirect(self::ADMIN . '/portal-zip-selection?labours=7,8&documents=12&signature=abc');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/documents/zip') && $r['labours'] === [7, 8] && $r['documents'] === [12]);
+        $this->post('/documents/zip', ['labours' => [99]])->assertRedirect('/documents');
+        $this->assertStringContainsString('ไม่พบรายการ', session('error'));
+        $this->post('/documents/zip', [])->assertRedirect('/documents');
+    }
+
     public function test_account_page_name_and_two_factor()
     {
         $user = $this->loginResponse()['user'] + ['two_factor' => false, 'two_factor_required' => false];

@@ -204,6 +204,53 @@ class PortalController extends Controller
         });
     }
 
+    /** Document explorer: one folder per worker. */
+    public function documents(Request $request)
+    {
+        return $this->guarded(function () use ($request) {
+            $f = [
+                'q' => trim((string) $request->query('q', '')),
+                'status' => in_array($request->query('status'), ['job', 'resign', 'escape', 'all'], true) ? $request->query('status') : 'all',
+                'only_files' => $request->boolean('only_files') ? 1 : '',
+                'sort' => $request->query('sort') === 'files' ? 'files' : 'name',
+                'page' => max(1, (int) $request->query('page', 1)),
+            ];
+            $d = $this->api->documents($this->employer->token(), array_filter($f, fn ($v) => $v !== '' && $v !== null));
+
+            return view('documents.index', ['d' => $d, 'f' => $f]);
+        });
+    }
+
+    public function searchDocuments(Request $request)
+    {
+        return $this->guarded(function () use ($request) {
+            $q = trim((string) $request->query('q', ''));
+            $type = trim((string) $request->query('type', ''));
+            $r = $this->api->searchDocuments($this->employer->token(), $q, $type);
+            $root = $this->api->documents($this->employer->token(), ['per_page' => 1]);
+
+            return view('documents.search', ['r' => $r, 'q' => $q, 'type' => $type, 'types' => $root['stats']['types'] ?? [], 'zipMaxFiles' => $root['zip_max_files'] ?? 500, 'zipMaxBytes' => $root['zip_max_bytes'] ?? 1073741824]);
+        });
+    }
+
+    /** Folders / files picked in the explorer as one zip. */
+    public function zipSelection(Request $request)
+    {
+        $data = $request->validate(['labours' => ['nullable', 'array', 'max:500'], 'labours.*' => ['integer'], 'documents' => ['nullable', 'array', 'max:500'], 'documents.*' => ['integer']]);
+        if (empty($data['labours']) && empty($data['documents'])) {
+            return redirect()->route('documents')->with('error', 'กรุณาเลือกโฟลเดอร์หรือไฟล์อย่างน้อย 1 รายการ');
+        }
+
+        return $this->guarded(function () use ($data) {
+            $link = $this->api->zipSelection($this->employer->token(), $data['labours'] ?? [], $data['documents'] ?? []);
+            if (! $link) {
+                return redirect()->route('documents')->with('error', 'ไม่พบรายการที่เลือก');
+            }
+
+            return redirect()->away($link['url']);
+        });
+    }
+
     /** Chosen files of one worker as a zip: the admin streams it from a signed link. */
     public function zip(Request $request, int $id)
     {
