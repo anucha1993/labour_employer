@@ -6,9 +6,15 @@ use RuntimeException;
 
 class AdminApiException extends RuntimeException
 {
-    public function __construct(public readonly string $reason, int $status = 503, ?\Throwable $previous = null)
+    public function __construct(public readonly string $reason, int $status = 503, ?\Throwable $previous = null, public readonly ?string $detail = null)
     {
         parent::__construct($reason, $status, $previous);
+    }
+
+    /** Technical detail for staff (never shown to employers): cURL error, HTTP status + body excerpt. */
+    public function technical(): string
+    {
+        return $this->detail ?: ($this->getPrevious() ? get_class($this->getPrevious()) . ': ' . $this->getPrevious()->getMessage() : $this->reason);
     }
 
     /** Message shown to the employer. */

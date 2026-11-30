@@ -17,6 +17,7 @@
             <label for="email" class="form-label">อีเมลบัญชี Admin</label>
             <input id="email" type="email" class="form-control @error('email') is-invalid @enderror" name="email" value="{{ old('email') }}" required autocomplete="email" autofocus>
             @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            @if (session('api_detail'))<div class="form-text text-danger" style="word-break:break-all"><i class="mdi mdi-bug"></i> รายละเอียด (เฉพาะเจ้าหน้าที่): {{ session('api_detail') }}</div>@endif
         </div>
         <div class="mb-4">
             <label for="password" class="form-label">รหัสผ่าน</label>

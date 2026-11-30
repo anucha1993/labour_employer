@@ -133,7 +133,7 @@ class AuthController extends Controller
                 $this->limiter->hit($throttleKey, 60);
             }
 
-            return back()->withInput($request->only('email'))->withErrors(['email' => $e->userMessage()]);
+            return back()->withInput($request->only('email'))->withErrors(['email' => $e->userMessage()])->with('api_detail', in_array($e->reason, ['unavailable', 'bad_key', 'not_configured', 'not_migrated'], true) ? $e->technical() : null);
         }
         $this->limiter->clear($throttleKey);
         $this->employer->login($result);

@@ -309,7 +309,7 @@ class AdminApi
                 ->retry(2, 300, fn ($e) => $e instanceof ConnectionException || ($e instanceof RequestException && $e->response->serverError()), throw: false));
         } catch (ConnectionException $e) {
             report($e);
-            throw new AdminApiException('unavailable', 503, $e);
+            throw new AdminApiException('unavailable', 503, $e, 'ต่อ ' . $this->baseUrl . ' ไม่ได้: ' . $e->getMessage());
         }
     }
 
@@ -319,6 +319,6 @@ class AdminApi
             return;
         }
         logger()->error('Admin API error', ['status' => $res->status(), 'body' => mb_substr($res->body(), 0, 500)]);
-        throw new AdminApiException($res->status() === 401 ? 'bad_key' : 'unavailable', 503);
+        throw new AdminApiException($res->status() === 401 ? 'bad_key' : 'unavailable', 503, null, $this->baseUrl . ' ตอบ HTTP ' . $res->status() . ' ' . mb_substr(preg_replace('/\s+/', ' ', strip_tags($res->body())), 0, 160));
     }
 }

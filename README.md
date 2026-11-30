@@ -1,4 +1,4 @@
-# Importer 168 – Employer portal (employer.importer168.com)
+# Importer 168 – Employer portal (customer.importer168.com)
 
 เว็บสำหรับ **นายจ้าง** เข้าดูข้อมูลแรงงานต่างด้าวของบริษัทตัวเอง (เน้นเดสก์ท็อป) แยกจาก portal แรงงาน (`labour_portal`, มือถือ)
 และระบบ Admin (`labour_tip`, admin.importer168.com) ซึ่งเป็นระบบหลัก
@@ -32,7 +32,7 @@ ADMIN_API_URL=https://admin.importer168.com
 ADMIN_API_KEY=   # ต้องเท่ากับ PORTAL_API_KEY ใน .env ของ Admin
 SESSION_DRIVER=file  CACHE_STORE=file  QUEUE_CONNECTION=sync
 ```
-ฝั่ง Admin ตั้ง `EMPLOYER_PORTAL_URL=https://employer.importer168.com` (ลิงก์ในอีเมลเชิญ) และรัน migration `2026_11_30_000001_create_company_users_tables`
+ฝั่ง Admin ตั้ง `EMPLOYER_PORTAL_URL=https://customer.importer168.com` (ลิงก์ในอีเมลเชิญ) และรัน migration `2026_11_30_000001_create_company_users_tables`
 
 ## ทดสอบ
 `php artisan test` (API ของ Admin ถูก fake ด้วย `Http::fake`) · ทดสอบจริงบนเครื่อง: Admin `php artisan serve --port=8765`, ที่นี่ `php artisan serve --port=8767` โดย `ADMIN_API_URL=http://127.0.0.1:8765`
