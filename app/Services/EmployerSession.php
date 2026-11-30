@@ -37,6 +37,7 @@ class EmployerSession
     public function login(array $login): void
     {
         $this->session->regenerate();
+        $this->session->forget('otp');
         $this->session->put(self::KEY, [
             'token' => (string) $login['token'],
             'expires_at' => (string) ($login['expires_at'] ?? ''),
@@ -87,6 +88,32 @@ class EmployerSession
     {
         $this->session->put(self::KEY . '.user', (array) ($me['user'] ?? $this->user()));
         $this->session->put(self::KEY . '.company', (array) ($me['company'] ?? $this->company()));
+    }
+
+    /** Pending 2-step login (challenge from the admin system). */
+    public function startOtp(array $login, string $email): void
+    {
+        $this->session->put('otp', ['challenge' => (string) $login['challenge'], 'expires_at' => (string) ($login['expires_at'] ?? ''), 'hint' => (string) ($login['email_hint'] ?? ''), 'email' => $email]);
+    }
+
+    public function otp(): ?array
+    {
+        $o = $this->session->get('otp');
+        if (! is_array($o) || empty($o['challenge'])) {
+            return null;
+        }
+        if (! empty($o['expires_at']) && strtotime($o['expires_at']) !== false && strtotime($o['expires_at']) <= time()) {
+            $this->session->forget('otp');
+
+            return null;
+        }
+
+        return $o;
+    }
+
+    public function clearOtp(): void
+    {
+        $this->session->forget('otp');
     }
 
     public function setCompany(array $company): void

@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('employer.guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:20,1')->name('login.post');
+    Route::get('/login/verify', [AuthController::class, 'showVerify'])->name('login.verify');
+    Route::post('/login/verify', [AuthController::class, 'verify'])->middleware('throttle:20,1')->name('login.verify.post');
+    Route::post('/login/resend', [AuthController::class, 'resend'])->middleware('throttle:5,1')->name('login.resend');
     Route::get('/staff/login', [AuthController::class, 'showStaffLogin'])->name('staff.login');
     Route::post('/staff/login', [AuthController::class, 'staffLogin'])->middleware('throttle:20,1')->name('staff.login.post');
     Route::get('/password/forgot', [AuthController::class, 'showForgot'])->name('password.forgot');
@@ -31,7 +34,11 @@ Route::middleware('employer')->group(function () {
     Route::get('/workers', [PortalController::class, 'workers'])->name('workers');
     Route::get('/workers/{id}', [PortalController::class, 'worker'])->whereNumber('id')->name('workers.show');
     Route::get('/workers/{id}/documents/{key}', [PortalController::class, 'document'])->whereNumber('id')->where('key', '[A-Za-z0-9_-]+')->name('workers.document');
+    Route::get('/reports', [PortalController::class, 'reports'])->name('reports');
+    Route::post('/reports', [PortalController::class, 'report'])->middleware('throttle:20,1')->name('reports.make');
     Route::get('/account', [PortalController::class, 'account'])->name('account');
+    Route::post('/account/profile', [PortalController::class, 'updateProfile'])->name('account.profile');
+    Route::post('/account/two-factor', [PortalController::class, 'twoFactor'])->name('account.two_factor');
     Route::post('/account/password', [PortalController::class, 'changePassword'])->name('account.password');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 });

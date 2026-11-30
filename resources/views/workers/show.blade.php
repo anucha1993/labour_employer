@@ -5,15 +5,33 @@
 
 @section('content')
     @php
+        $st = $p['status'];
+        $tenure = '-';
+        if (! empty($st['job_date_start'])) {
+            $end = $st['job'] === 'resign' && ! empty($st['resign_date']) ? $st['resign_date'] : ($st['job'] === 'escape' && ! empty($st['escape_date']) ? $st['escape_date'] : null);
+            $d = \Carbon\Carbon::parse($st['job_date_start'])->diff($end ? \Carbon\Carbon::parse($end) : \Carbon\Carbon::today());
+            $tenure = $d->y . ' ปี ' . $d->m . ' เดือน';
+        }
         $cards = [
-            ['icon' => 'mdi-book-open-page-variant', 'title' => 'หนังสือเดินทาง', 'number' => $p['passport']['number'], 'rows' => [['วันที่ออก', $p['passport']['date_start_text']], ['วันหมดอายุ', $p['passport']['date_end_text']]], 'sec' => $p['passport']],
-            ['icon' => 'mdi-airplane', 'title' => 'วีซ่า', 'number' => $p['visa']['number'], 'rows' => [['วันที่เดินทางเข้า', $p['visa']['date_in_text']], ['วันเริ่มวีซ่า', $p['visa']['date_start_text']], ['วันหมดอายุ', $p['visa']['date_end_text']]], 'sec' => $p['visa']],
-            ['icon' => 'mdi-briefcase', 'title' => 'ใบอนุญาตทำงาน', 'number' => $p['work_permit']['number'], 'rows' => [['วันที่เริ่ม', $p['work_permit']['date_start_text']], ['วันสิ้นสุด', $p['work_permit']['date_end_text']]], 'sec' => $p['work_permit']],
-            ['icon' => 'mdi-calendar-clock', 'title' => 'รายงานตัว 90 วัน', 'number' => $p['ninety_day']['tm_number'] ?: null, 'rows' => [['เริ่มต้น', $p['ninety_day']['date_start_text']], ['ครบกำหนด', $p['ninety_day']['date_end_text']]], 'sec' => $p['ninety_day']],
+            ['icon' => 'mdi-book-open-page-variant', 'title' => 'หนังสือเดินทาง', 'rows' => [['เลขที่', $p['passport']['number'] ?: '-'], ['วันที่ออก', $p['passport']['date_start_text']], ['วันหมดอายุ', $p['passport']['date_end_text']]], 'sec' => $p['passport']],
+            ['icon' => 'mdi-airplane', 'title' => 'วีซ่า', 'rows' => [['เลขที่', $p['visa']['number'] ?: '-'], ['วันที่เดินทางเข้า', $p['visa']['date_in_text']], ['วันเริ่มวีซ่า', $p['visa']['date_start_text']], ['วันหมดอายุ', $p['visa']['date_end_text']]], 'sec' => $p['visa']],
+            ['icon' => 'mdi-briefcase', 'title' => 'ใบอนุญาตทำงาน', 'rows' => [['เลขที่', $p['work_permit']['number'] ?: '-'], ['วันที่เริ่ม', $p['work_permit']['date_start_text']], ['วันสิ้นสุด', $p['work_permit']['date_end_text']]], 'sec' => $p['work_permit']],
+            ['icon' => 'mdi-calendar-clock', 'title' => 'รายงานตัว 90 วัน', 'rows' => [['เลขที่ ตม.', $p['ninety_day']['tm_number'] ?: '-'], ['เริ่มต้น', $p['ninety_day']['date_start_text']], ['ครบกำหนด', $p['ninety_day']['date_end_text']]], 'sec' => $p['ninety_day']],
         ];
+        $general = [
+            ['คำนำหน้า', $p['prefix'] ?: '-'], ['ชื่อ-สกุล', $p['name']], ['เพศ', $p['sex_label']], ['สัญชาติ', ($p['nationality']['name_th'] ?? '-') . (!empty($p['nationality']['name_en']) ? ' / ' . $p['nationality']['name_en'] : '')],
+            ['วันเกิด', $p['birthday_text']], ['อายุ', $p['age_text']], ['เลขที่หนังสือเดินทาง', $p['passport_number'] ?: '-'],
+            ['รหัสแรงงาน (The Importer 168)', $p['labour_number'] ?: '-'], ['รหัสพนักงานที่นายจ้าง', $p['work_permit']['labour_number'] ?: '-'],
+        ];
+        $work = [
+            ['สถานะ', $st['label_th']], ['วันเริ่มงาน', $st['job_date_start_text']], ['อายุงาน', $tenure],
+        ];
+        if ($st['job'] === 'resign') { $work[] = ['วันที่ลาออก', fmt_date($st['resign_date'] ?? null)]; }
+        if ($st['job'] === 'escape') { $work[] = ['วันที่หลบหนี', fmt_date($st['escape_date'] ?? null)]; }
+        $emp = $p['employer'] ?? [];
     @endphp
     <div class="page-header">
-        <div><h1>{{ $p['full_name'] }}</h1><p class="lead-sm">พาสปอร์ต {{ $p['passport_number'] }} · {{ $p['nationality']['name_th'] ?? '' }} · {{ $p['sex_label'] }} · อายุ {{ $p['age_text'] }}</p></div>
+        <div><h1>{{ $p['full_name'] }}</h1><p class="lead-sm">พาสปอร์ต {{ $p['passport_number'] }} · {{ $p['nationality']['name_th'] ?? '' }} · {{ $p['sex_label'] }} · อายุ {{ $p['age_text'] }} · <span class="badge-soft badge-soft-{{ status_color($st['job']) }}">{{ $st['label_th'] }}</span></p></div>
         <div class="actions"><a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('workers') }}" class="btn btn-soft"><i class="mdi mdi-arrow-left"></i> กลับ</a></div>
     </div>
 
@@ -21,15 +39,31 @@
         <div class="alert alert-warning"><i class="mdi mdi-bell-ring"></i><div><b>ต้องดำเนินการ:</b> @foreach ($p['alerts'] as $a){{ $a['label_th'] }} {{ days_left_text($a['days_left']) }} ({{ $a['date_end_text'] }}){{ $loop->last ? '' : ' · ' }}@endforeach</div></div>
     @endif
 
-    <div class="card mb-3">
-        <div class="card-body d-flex flex-wrap align-items-center gap-3">
-            @if ($p['photo_url'])<img src="{{ $p['photo_url'] }}" alt="" class="rounded" style="width:96px;height:96px;object-fit:cover">@else<span class="avatar" style="width:96px;height:96px;font-size:40px">{{ mb_strtoupper(mb_substr($p['name'], 0, 1)) }}</span>@endif
-            <div class="flex-grow-1">
-                <div class="row g-2">
-                    <div class="col-6 col-md-3"><div class="sub">สถานะ</div><span class="badge-soft badge-soft-{{ status_color($p['status']['job']) }}">{{ $p['status']['label_th'] }}</span></div>
-                    <div class="col-6 col-md-3"><div class="sub">วันเริ่มงาน</div><div>{{ $p['status']['job_date_start_text'] }}</div></div>
-                    <div class="col-6 col-md-3"><div class="sub">วันเกิด</div><div>{{ $p['birthday_text'] }}</div></div>
-                    <div class="col-6 col-md-3"><div class="sub">เลขแรงงาน</div><div>{{ $p['labour_number'] ?: '-' }}</div></div>
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    @if ($p['photo_url'])<img src="{{ $p['photo_url'] }}" alt="" class="rounded mb-2" style="width:160px;height:200px;object-fit:cover">@else<span class="avatar mx-auto mb-2" style="width:120px;height:120px;font-size:48px">{{ mb_strtoupper(mb_substr($p['name'], 0, 1)) }}</span>@endif
+                    <div class="fw-semibold">{{ $p['full_name'] }}</div>
+                    <div class="text-2 small text-mono">{{ $p['passport_number'] }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header"><h5 class="card-title"><i class="mdi mdi-account text-primary"></i> ข้อมูลทั่วไป</h5></div>
+                <div class="card-body py-2">
+                    @foreach ($general as [$k, $v])<div class="d-flex justify-content-between gap-3 py-1 border-bottom small"><span class="text-2">{{ $k }}</span><span class="fw-semibold text-end">{{ $v }}</span></div>@endforeach
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header"><h5 class="card-title"><i class="mdi mdi-briefcase text-success"></i> การทำงาน</h5></div>
+                <div class="card-body py-2">
+                    @foreach ($work as [$k, $v])<div class="d-flex justify-content-between gap-3 py-1 border-bottom small"><span class="text-2">{{ $k }}</span><span class="fw-semibold text-end">{{ $v }}</span></div>@endforeach
+                    <div class="d-flex justify-content-between gap-3 py-1 border-bottom small"><span class="text-2">นายจ้าง</span><span class="fw-semibold text-end">{{ $emp['name'] ?? '-' }}</span></div>
+                    @if (! empty($emp['contact_sale']))<div class="d-flex justify-content-between gap-3 py-1 small"><span class="text-2">ผู้ประสานงาน The Importer 168</span><span class="fw-semibold text-end">{{ $emp['contact_sale'] }}</span></div>@endif
                 </div>
             </div>
         </div>
@@ -41,8 +75,7 @@
                 <div class="card h-100 doc-card doc-{{ $c['sec']['level'] }}">
                     <div class="card-body">
                         <div class="d-flex align-items-center gap-2 mb-2"><i class="mdi {{ $c['icon'] }} fs-4 text-primary"></i><div class="fw-semibold">{{ $c['title'] }}</div></div>
-                        @if ($c['number'])<div class="text-mono mb-2">{{ $c['number'] }}</div>@endif
-                        @foreach ($c['rows'] as [$k, $v])<div class="d-flex justify-content-between small"><span class="text-2">{{ $k }}</span><span>{{ $v }}</span></div>@endforeach
+                        @foreach ($c['rows'] as [$k, $v])<div class="d-flex justify-content-between small py-1"><span class="text-2">{{ $k }}</span><span class="{{ $k === 'เลขที่' || $k === 'เลขที่ ตม.' ? 'text-mono' : '' }}">{{ $v }}</span></div>@endforeach
                         <div class="mt-2"><span class="pill pill-{{ $c['sec']['level'] }}"><i class="mdi {{ level_icon($c['sec']['level']) }}"></i>{{ days_left_text($c['sec']['days_left']) }}</span></div>
                     </div>
                 </div>

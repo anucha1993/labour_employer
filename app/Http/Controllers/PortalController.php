@@ -92,6 +92,67 @@ class PortalController extends Controller
         });
     }
 
+    public function reports()
+    {
+        return $this->guarded(function () {
+            $cat = $this->api->reportCatalog($this->employer->token());
+
+            return view('reports', ['cat' => $cat]);
+        });
+    }
+
+    public function report(Request $request)
+    {
+        $data = $request->validate([
+            'type' => ['required', 'string', 'max:20'],
+            'format' => ['required', 'in:xlsx,pdf'],
+            'status' => ['nullable', 'string', 'max:10'],
+            'doc' => ['nullable', 'string', 'max:10'],
+            'within' => ['nullable', 'integer', 'min:1', 'max:365'],
+        ]);
+
+        return $this->guarded(function () use ($data) {
+            $r = $this->api->report($this->employer->token(), array_filter($data, fn ($v) => $v !== null && $v !== ''));
+
+            return redirect()->away($r['url']);
+        });
+    }
+
+    public function updateProfile(Request $request)
+    {
+        abort_if($this->employer->isStaff(), 403);
+        $data = $request->validate(['name' => ['required', 'string', 'max:150']], ['name.required' => 'กรุณากรอกชื่อ']);
+
+        return $this->guarded(function () use ($data) {
+            $r = $this->api->updateMe($this->employer->token(), $data['name']);
+            $this->employer->refresh($r);
+
+            return redirect()->route('account')->with('success', 'บันทึกชื่อแล้ว');
+        });
+    }
+
+    public function twoFactor(Request $request)
+    {
+        abort_if($this->employer->isStaff(), 403);
+        $data = $request->validate(['enabled' => ['required', 'boolean'], 'current_password' => ['required', 'string']], ['current_password.required' => 'กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยัน']);
+
+        return $this->guarded(function () use ($data) {
+            try {
+                $ok = $this->api->setTwoFactor($this->employer->token(), (bool) $data['enabled'], $data['current_password']);
+            } catch (AdminApiException $e) {
+                if ($e->reason === 'two_factor_required') {
+                    return redirect()->route('account')->with('error', $e->userMessage());
+                }
+                throw $e;
+            }
+            if (! $ok) {
+                return redirect()->route('account')->withErrors(['tfa_password' => 'รหัสผ่านปัจจุบันไม่ถูกต้อง']);
+            }
+
+            return redirect()->route('account')->with('success', $data['enabled'] ? 'เปิดยืนยันตัวตน 2 ขั้นแล้ว ครั้งต่อไปที่เข้าสู่ระบบจะต้องกรอกรหัสจากอีเมล' : 'ปิดยืนยันตัวตน 2 ขั้นแล้ว');
+        });
+    }
+
     public function account()
     {
         return $this->guarded(function () {
@@ -101,7 +162,7 @@ class PortalController extends Controller
             }
             $this->employer->refresh($me);
 
-            return view('account', ['me' => $me]);
+            return view('account', ['me' => $me, 'isStaff' => $this->employer->isStaff()]);
         });
     }
 

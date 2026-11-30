@@ -111,6 +111,69 @@ class AdminApi
         return $res->json();
     }
 
+    /** Second login step. @throws AdminApiException otp_invalid | otp_expired | throttled | unavailable */
+    public function verifyOtp(string $challenge, string $code, ?string $clientIp = null, ?string $agent = null): array
+    {
+        $res = $this->send(fn (PendingRequest $http) => $http
+            ->withHeaders(array_filter(['X-Client-Ip' => $clientIp, 'X-Client-Agent' => $agent]))
+            ->post('/api/portal/employer/login/verify', ['challenge' => $challenge, 'code' => $code]));
+        if (in_array($res->status(), [422, 410], true)) {
+            throw new AdminApiException($res->status() === 410 ? 'otp_expired' : 'otp_invalid', $res->status());
+        }
+        if ($res->status() === 429) {
+            throw new AdminApiException('throttled', 429);
+        }
+        $this->guard($res);
+
+        return $res->json();
+    }
+
+    public function resendOtp(string $challenge, ?string $clientIp = null): bool
+    {
+        $res = $this->send(fn (PendingRequest $http) => $http->withHeaders(array_filter(['X-Client-Ip' => $clientIp]))->post('/api/portal/employer/login/resend', ['challenge' => $challenge]));
+        if ($res->status() === 429) {
+            throw new AdminApiException('throttled', 429);
+        }
+        $this->guard($res);
+
+        return (bool) $res->json('ok');
+    }
+
+    public function updateMe(string $token, string $name): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->patch('/api/portal/employer/me', ['name' => $name]));
+    }
+
+    /** @return bool false when the current password was wrong; throws two_factor_required when the admin forces it */
+    public function setTwoFactor(string $token, bool $enabled, string $currentPassword): bool
+    {
+        $res = $this->send(fn (PendingRequest $http) => $this->auth($http, $token)->patch('/api/portal/employer/me/two-factor', ['enabled' => $enabled, 'current_password' => $currentPassword]));
+        if ($res->status() === 422) {
+            if ($res->json('message') === 'two_factor_required') {
+                throw new AdminApiException('two_factor_required', 422);
+            }
+
+            return false;
+        }
+        if ($res->status() === 401) {
+            throw new AdminApiException('session_expired', 401);
+        }
+        $this->guard($res);
+
+        return true;
+    }
+
+    public function reportCatalog(string $token): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->get('/api/portal/employer/reports'));
+    }
+
+    /** @return array{url:string, file_name:string, rows:int, title:string, truncated:bool, expires_at:string} */
+    public function report(string $token, array $params): array
+    {
+        return $this->authed($token, fn (PendingRequest $http) => $http->post('/api/portal/employer/reports', $params));
+    }
+
     /** Set the password from an invite / reset link. Returns company + email, or null when the link is bad. */
     public function setPassword(string $token, string $password): ?array
     {

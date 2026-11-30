@@ -128,7 +128,7 @@ class EmployerPortalTest extends TestCase
         $res->assertSee('Mr MYO MIN AUNG')->assertSee('AA1234567')->assertSee('หมดอายุแล้ว 29 วัน')->assertSee('เหลือ 20 วัน')->assertSee('วีซ่าใกล้หมดอายุภายใน 30 วัน');
         Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/workers?') && str_contains($r->url(), 'expiring=visa') && str_contains($r->url(), 'within=30') && str_contains($r->url(), 'sort=visa_end') && str_contains($r->url(), 'status=job'));
 
-        $this->get('/workers/7')->assertOk()->assertSee('Mr MYO MIN AUNG')->assertSee('ต้องดำเนินการ')->assertSee('AA1234567_Passport.pdf')->assertDontSee('TOP MANPOWER');
+        $this->get('/workers/7')->assertOk()->assertSee('Mr MYO MIN AUNG')->assertSee('ต้องดำเนินการ')->assertSee('AA1234567_Passport.pdf')->assertSee('อายุงาน')->assertSee('รหัสพนักงานที่นายจ้าง')->assertSee('เลขที่ ตม.')->assertDontSee('TOP MANPOWER');
         $this->get('/workers/8')->assertNotFound();
 
         $this->get('/workers/7/documents/12')->assertRedirect(self::ADMIN . '/portal-file/7/12?signature=abc');
@@ -193,7 +193,7 @@ class EmployerPortalTest extends TestCase
         // unknown company -> 404; a real one -> dashboard scoped to it, ribbon names the staff member
         $this->post('/companies/999')->assertNotFound();
         $this->post('/companies/1')->assertRedirect('/');
-        $this->get('/')->assertOk()->assertSee('กำลังดูในฐานะบริษัท แสงลินฟู้ดส์')->assertSee('เปลี่ยนบริษัท')->assertSee('Master One')->assertDontSee('บัญชีของฉัน');
+        $this->get('/')->assertOk()->assertSee('กำลังดูในฐานะบริษัท แสงลินฟู้ดส์')->assertSee('เปลี่ยนบริษัท')->assertSee('Master One')->assertSee('บัญชีของฉัน');
         Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/company') && $r['company_id'] === 1);
 
         // employers (not staff) cannot open the picker
@@ -201,6 +201,56 @@ class EmployerPortalTest extends TestCase
         $this->fakeAll();
         $this->login();
         $this->get('/companies')->assertForbidden();
+    }
+
+    public function test_two_step_login_asks_for_the_e_mailed_code()
+    {
+        Http::fake([
+            self::ADMIN . '/api/portal/employer/login' => Http::response(['ok' => true, 'two_factor' => true, 'challenge' => 'ch-1', 'expires_at' => now()->addMinutes(10)->toIso8601String(), 'email_hint' => 'hr*@saenglin.test']),
+            self::ADMIN . '/api/portal/employer/login/verify' => Http::sequence()->push(['message' => 'otp_invalid'], 422)->push($this->loginResponse()),
+            self::ADMIN . '/api/portal/employer/login/resend' => Http::response(['ok' => true]),
+            self::ADMIN . '/api/portal/employer/dashboard' => Http::response($this->dashboard()),
+        ]);
+        $this->get('/login/verify')->assertRedirect('/login'); // nothing pending
+        $this->post('/login', ['email' => 'hr@saenglin.test', 'password' => 'Secret123!'])->assertRedirect('/login/verify');
+        $this->get('/')->assertRedirect('/login'); // not logged in yet
+        $this->get('/login/verify')->assertOk()->assertSee('hr*@saenglin.test')->assertSee('ส่งรหัสใหม่');
+        $this->from('/login/verify')->post('/login/verify', ['code' => '000000'])->assertRedirect('/login/verify')->assertInvalid(['code' => 'รหัสยืนยันไม่ถูกต้อง']);
+        $this->post('/login/resend')->assertRedirect();
+        $this->assertStringContainsString('ส่งรหัสใหม่', session('success'));
+        $this->post('/login/verify', ['code' => '123456'])->assertRedirect('/');
+        $this->get('/')->assertOk()->assertSee('แสงลินฟู้ดส์');
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/login/verify') && $r['challenge'] === 'ch-1' && $r['code'] === '123456');
+    }
+
+    public function test_reports_page_and_download_redirect()
+    {
+        $this->fakeAll([
+            self::ADMIN . '/api/portal/employer/reports' => Http::sequence()
+                ->push(['ok' => true, 'types' => [['type' => 'workers', 'label' => 'รายชื่อแรงงาน', 'desc' => 'x', 'params' => ['status']], ['type' => 'expiring', 'label' => 'เอกสารใกล้หมดอายุ', 'desc' => 'y', 'params' => ['doc', 'within']]], 'docs' => ['all' => 'ทุกประเภท', 'visa' => 'วีซ่า'], 'formats' => ['xlsx' => 'Excel', 'pdf' => 'PDF'], 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15]])
+                ->push(['ok' => true, 'type' => 'expiring', 'format' => 'pdf', 'title' => 'x', 'rows' => 3, 'truncated' => false, 'file_name' => 'expiring.pdf', 'url' => self::ADMIN . '/portal-report/expiring_1.pdf?signature=abc', 'expires_at' => now()->addMinutes(15)->toIso8601String()]),
+        ]);
+        $this->login();
+        $this->get('/reports')->assertOk()->assertSee('รายชื่อแรงงาน')->assertSee('เอกสารใกล้หมดอายุ')->assertSee('วีซ่า 90');
+        $this->post('/reports', ['type' => 'expiring', 'format' => 'pdf', 'doc' => 'visa', 'within' => 60])->assertRedirect(self::ADMIN . '/portal-report/expiring_1.pdf?signature=abc');
+        Http::assertSent(fn ($r) => $r->method() === 'POST' && str_contains($r->url(), '/employer/reports') && $r['type'] === 'expiring' && $r['format'] === 'pdf' && $r['doc'] === 'visa' && (int) $r['within'] === 60);
+        $this->from('/reports')->post('/reports', ['type' => 'workers', 'format' => 'docx'])->assertSessionHasErrors('format');
+    }
+
+    public function test_account_page_name_and_two_factor()
+    {
+        $user = $this->loginResponse()['user'] + ['two_factor' => false, 'two_factor_required' => false];
+        $this->fakeAll([
+            self::ADMIN . '/api/portal/employer/me' => Http::response(['ok' => true, 'user' => $user, 'company' => $this->loginResponse()['company']]),
+            self::ADMIN . '/api/portal/employer/me/two-factor' => Http::sequence()->push(['message' => 'current_password_wrong'], 422)->push(['ok' => true, 'user' => ['two_factor' => true] + $user]),
+        ]);
+        $this->login();
+        $this->get('/account')->assertOk()->assertSee('เปิดยืนยัน 2 ขั้น')->assertSee('บันทึกชื่อ')->assertSee('hr@saenglin.test');
+        $this->post('/account/profile', ['name' => 'HR Renamed'])->assertRedirect('/account');
+        Http::assertSent(fn ($r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/employer/me') && $r['name'] === 'HR Renamed');
+        $this->from('/account')->post('/account/two-factor', ['enabled' => 1, 'current_password' => 'bad'])->assertRedirect('/account')->assertSessionHasErrors('tfa_password');
+        $this->post('/account/two-factor', ['enabled' => 1, 'current_password' => 'Secret123!'])->assertRedirect('/account');
+        $this->assertStringContainsString('เปิดยืนยันตัวตน 2 ขั้นแล้ว', session('success'));
     }
 
     public function test_password_links_and_forgot()

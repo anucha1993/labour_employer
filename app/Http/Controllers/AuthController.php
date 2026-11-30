@@ -50,9 +50,62 @@ class AuthController extends Controller
         }
 
         $this->limiter->clear($throttleKey);
+        if (! empty($result['two_factor'])) {
+            $this->employer->startOtp($result, $email);
+
+            return redirect()->route('login.verify');
+        }
         $this->employer->login($result);
 
         return redirect()->intended(route('dashboard'));
+    }
+
+    public function showVerify()
+    {
+        $otp = $this->employer->otp();
+        if (! $otp) {
+            return redirect()->route('login')->with('error', 'รหัสยืนยันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+        }
+
+        return view('auth.verify', ['otp' => $otp]);
+    }
+
+    public function verify(Request $request)
+    {
+        $otp = $this->employer->otp();
+        if (! $otp) {
+            return redirect()->route('login')->with('error', 'รหัสยืนยันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+        }
+        $data = $request->validate(['code' => ['required', 'string', 'max:10']], ['code.required' => 'กรุณากรอกรหัสยืนยัน']);
+        try {
+            $result = $this->api->verifyOtp($otp['challenge'], $data['code'], $request->ip(), $request->userAgent());
+        } catch (AdminApiException $e) {
+            if ($e->reason === 'otp_expired') {
+                $this->employer->clearOtp();
+
+                return redirect()->route('login')->with('error', $e->userMessage());
+            }
+
+            return back()->withErrors(['code' => $e->userMessage()]);
+        }
+        $this->employer->login($result);
+
+        return redirect()->intended(route('dashboard'));
+    }
+
+    public function resend(Request $request)
+    {
+        $otp = $this->employer->otp();
+        if (! $otp) {
+            return redirect()->route('login');
+        }
+        try {
+            $sent = $this->api->resendOtp($otp['challenge'], $request->ip());
+        } catch (AdminApiException $e) {
+            return back()->with('error', $e->userMessage());
+        }
+
+        return back()->with($sent ? 'success' : 'info', $sent ? 'ส่งรหัสใหม่ไปที่อีเมลแล้ว' : 'เพิ่งส่งรหัสไปไม่นาน กรุณารอสักครู่แล้วตรวจสอบอีเมล');
     }
 
     public function showStaffLogin()
