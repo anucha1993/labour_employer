@@ -71,7 +71,7 @@ class EmployerPortalTest extends TestCase
         Http::fake(array_replace([
             self::ADMIN . '/api/portal/employer/login' => Http::response($this->loginResponse()),
             self::ADMIN . '/api/portal/employer/dashboard' => Http::response($this->dashboard()),
-            self::ADMIN . '/api/portal/employer/workers?*' => Http::response(['ok' => true, 'total' => 1, 'page' => 1, 'per_page' => 25, 'last_page' => 1, 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15], 'workers' => [$this->workerRow()]]),
+            self::ADMIN . '/api/portal/employer/workers?*' => Http::response(['ok' => true, 'total' => 1, 'page' => 1, 'per_page' => 25, 'last_page' => 1, 'thresholds' => ['visa' => 90, 'passport' => 90, 'work' => 30, 'ninety' => 15], 'facets' => ['nationalities' => [['code' => 'myanmar', 'name' => 'พม่า', 'count' => 9], ['code' => 'lao', 'name' => 'ลาว', 'count' => 2]], 'status_counts' => ['job' => 10, 'resign' => 1, 'escape' => 0, 'all' => 11], 'date_fields' => ['visa_end' => 'วันหมดอายุวีซ่า', 'job_start' => 'วันที่เริ่มงาน']], 'workers' => [$this->workerRow()]]),
             self::ADMIN . '/api/portal/employer/workers/7/documents/12/link' => Http::response(['ok' => true, 'key' => '12', 'name' => 'Passport', 'file_name' => 'x.pdf', 'url' => self::ADMIN . '/portal-file/7/12?signature=abc', 'expires_at' => '2026-11-30T10:15:00+07:00']),
             self::ADMIN . '/api/portal/employer/workers/7/documents/nope/link' => Http::response(['message' => 'document_not_found'], 404),
             self::ADMIN . '/api/portal/employer/workers/7/zip' => Http::sequence()->push(['ok' => true, 'url' => self::ADMIN . '/portal-zip/7?keys=12&signature=abc', 'files' => 1, 'file_name' => 'x.zip', 'expires_at' => '2026-11-30T10:15:00+07:00'])->push(['message' => 'document_not_found'], 404),
@@ -128,6 +128,12 @@ class EmployerPortalTest extends TestCase
         $res = $this->get('/workers?expiring=visa&within=30&sort=visa_end&dir=desc')->assertOk();
         $res->assertSee('Mr MYO MIN AUNG')->assertSee('AA1234567')->assertSee('หมดอายุแล้ว 29 วัน')->assertSee('เหลือ 20 วัน')->assertSee('วีซ่าใกล้หมดอายุภายใน 30 วัน');
         Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/workers?') && str_contains($r->url(), 'expiring=visa') && str_contains($r->url(), 'within=30') && str_contains($r->url(), 'sort=visa_end') && str_contains($r->url(), 'status=job'));
+
+        // advanced filters: forwarded to the admin, shown as chips, and exportable as the same report spec
+        $res = $this->get('/workers?status=all&nationality[]=lao&sex=female&date_field=job_start&date_from=2025-01-01&date_to=2025-12-31&expired=all&per_page=50&sort=job_start&dir=desc')->assertOk();
+        $res->assertSee('สัญชาติ: ลาว')->assertSee('เพศ: หญิง')->assertSee('หมดอายุแล้ว: ทุกประเภท')->assertSee('วันที่เริ่มงาน 01/01/2025 – 31/12/2025')->assertSee('ทำงานอยู่ <span class="text-3 small">(10)</span>', false)
+            ->assertSee('name="filters[nationality][0]" value="lao"', false)->assertSee('name="filters[expired][doc]" value="all"', false)->assertSee('name="sort" value="job_start"', false)->assertSee('Excel จากเงื่อนไขนี้');
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/workers?') && str_contains(urldecode($r->url()), 'nationality[0]=lao') && str_contains($r->url(), 'sex=female') && str_contains($r->url(), 'expired=all') && str_contains($r->url(), 'per_page=50') && str_contains($r->url(), 'date_field=job_start'));
 
         $this->get('/workers/7')->assertOk()->assertSee('Mr MYO MIN AUNG')->assertSee('ต้องดำเนินการ')->assertSee('AA1234567_Passport.pdf')->assertSee('อายุงาน')->assertSee('รหัสพนักงานที่นายจ้าง')->assertSee('เลขที่ ตม.')->assertDontSee('TOP MANPOWER');
         $this->get('/workers/8')->assertNotFound();

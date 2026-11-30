@@ -29,20 +29,27 @@ class PortalController extends Controller
     public function workers(Request $request)
     {
         return $this->guarded(function () use ($request) {
+            $docOpt = fn ($v) => $v === 'all' || isset(self::TYPE_LABELS[$v]) ? $v : '';
             $f = [
                 'q' => trim((string) $request->query('q', '')),
                 'status' => in_array($request->query('status'), ['job', 'resign', 'escape', 'all'], true) ? $request->query('status') : 'job',
-                'expiring' => isset(self::TYPE_LABELS[$request->query('expiring', '')]) ? $request->query('expiring') : '',
+                'nationality' => array_values(array_filter((array) $request->query('nationality', []), fn ($v) => is_string($v) && $v !== '')),
+                'sex' => in_array($request->query('sex'), ['male', 'female'], true) ? $request->query('sex') : '',
+                'date_field' => preg_match('/^[a-z_]{1,30}$/', (string) $request->query('date_field', '')) ? $request->query('date_field') : '',
+                'date_from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('date_from', '')) ? $request->query('date_from') : '',
+                'date_to' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('date_to', '')) ? $request->query('date_to') : '',
+                'expiring' => $docOpt((string) $request->query('expiring', '')),
                 'within' => (int) $request->query('within', 0) ?: '',
-                'expired' => isset(self::TYPE_LABELS[$request->query('expired', '')]) ? $request->query('expired') : '',
+                'expired' => $docOpt((string) $request->query('expired', '')),
                 'sort' => isset(self::SORTS[$request->query('sort', '')]) ? $request->query('sort') : 'name',
                 'dir' => $request->query('dir') === 'desc' ? 'desc' : 'asc',
                 'page' => max(1, (int) $request->query('page', 1)),
                 'per_page' => in_array((int) $request->query('per_page'), [25, 50, 100], true) ? (int) $request->query('per_page') : 25,
             ];
-            $list = $this->api->workers($this->employer->token(), array_filter($f, fn ($v) => $v !== '' && $v !== null));
+            $list = $this->api->workers($this->employer->token(), array_filter($f, fn ($v) => $v !== '' && $v !== null && $v !== []));
+            $advanced = $f['nationality'] || $f['sex'] || ($f['date_field'] && ($f['date_from'] || $f['date_to'])) || $f['expired'] || $f['per_page'] !== 25;
 
-            return view('workers.index', ['list' => $list, 'f' => $f, 'types' => self::TYPE_LABELS, 'sorts' => self::SORTS]);
+            return view('workers.index', ['list' => $list, 'f' => $f, 'types' => self::TYPE_LABELS, 'sorts' => self::SORTS, 'advanced' => $advanced]);
         });
     }
 
