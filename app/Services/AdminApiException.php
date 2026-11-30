@@ -24,6 +24,7 @@ class AdminApiException extends RuntimeException
             'not_allowed' => 'บัญชีนี้ไม่มีสิทธิ์ใช้มุมมองนายจ้าง (ต้องเป็น MasterAdmin หรือมีสิทธิ์ "มุมมองนายจ้าง")',
             'company_not_selected' => 'กรุณาเลือกบริษัทที่ต้องการดูก่อน',
             'not_configured', 'bad_key' => 'ระบบยังไม่ได้ตั้งค่าการเชื่อมต่อ กรุณาติดต่อผู้ดูแลระบบ',
+            'not_migrated' => 'ระบบหลักยังไม่ได้รัน migration ของระบบนายจ้าง (php artisan migrate) กรุณาติดต่อผู้ดูแลระบบ',
             default => 'ไม่สามารถเชื่อมต่อกับระบบหลักได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง',
         };
     }

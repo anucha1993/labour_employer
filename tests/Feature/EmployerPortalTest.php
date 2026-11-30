@@ -181,8 +181,7 @@ class EmployerPortalTest extends TestCase
         $this->get('/login')->assertSee('เจ้าหน้าที่ The Importer 168 เข้าที่นี่');
 
         // a plain member is refused with a clear message
-        $this->from('/staff/login')->post('/staff/login', ['email' => 'member@test.local', 'password' => 'x'])->assertRedirect('/staff/login');
-        $this->assertStringContainsString('ไม่มีสิทธิ์ใช้มุมมองนายจ้าง', session('errors')->first('email'));
+        $this->from('/staff/login')->post('/staff/login', ['email' => 'member@test.local', 'password' => 'x'])->assertRedirect('/staff/login')->assertInvalid(['email' => 'ไม่มีสิทธิ์ใช้มุมมองนายจ้าง']);
 
         // MasterAdmin lands on the company picker; data pages bounce there until a company is chosen
         $this->post('/staff/login', ['email' => 'master@test.local', 'password' => 'MasterPass1'])->assertRedirect('/companies');

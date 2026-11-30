@@ -53,6 +53,9 @@ class AdminApi
             $code = (string) ($res->json('message') ?: 'invalid_credentials');
             throw new AdminApiException(in_array($code, ['invalid_credentials', 'password_not_set', 'account_disabled', 'account_locked'], true) ? $code : 'invalid_credentials', $res->status());
         }
+        if ($res->status() === 503 && $res->json('message') === 'employer_portal_not_ready') {
+            throw new AdminApiException('not_migrated', 503);
+        }
         if ($res->status() === 429) {
             throw new AdminApiException('throttled', 429);
         }
@@ -75,6 +78,9 @@ class AdminApi
         if (in_array($res->status(), [422, 403], true)) {
             $code = (string) ($res->json('message') ?: 'invalid_credentials');
             throw new AdminApiException(in_array($code, ['invalid_credentials', 'account_disabled', 'not_allowed'], true) ? $code : 'invalid_credentials', $res->status());
+        }
+        if ($res->status() === 503 && $res->json('message') === 'employer_portal_not_ready') {
+            throw new AdminApiException('not_migrated', 503);
         }
         if ($res->status() === 429) {
             throw new AdminApiException('throttled', 429);
