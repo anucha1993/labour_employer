@@ -74,7 +74,7 @@
                                 @forelse ($facets['nationalities'] as $n)
                                     <div class="form-check"><input class="form-check-input" type="checkbox" name="nationality[]" value="{{ $n['code'] }}" id="nat_{{ $loop->index }}" {{ in_array($n['code'], $f['nationality'], true) ? 'checked' : '' }}><label class="form-check-label" for="nat_{{ $loop->index }}">{{ $n['name'] }} <span class="text-3">({{ number_format($n['count']) }})</span></label></div>
                                 @empty
-                                    <span class="text-3 small">-</span>
+                                    <span class="text-3 small">{{ isset($list['facets']) ? 'ไม่มีข้อมูลสัญชาติ' : 'ระบบหลักยังไม่ได้อัปเดตเป็นเวอร์ชันล่าสุด จึงยังไม่มีรายการสัญชาติ' }}</span>
                                 @endforelse
                             </div>
                         </div>
