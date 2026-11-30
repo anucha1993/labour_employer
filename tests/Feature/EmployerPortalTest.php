@@ -159,6 +159,51 @@ class EmployerPortalTest extends TestCase
         $this->get('/')->assertStatus(503)->assertSee('ไม่สามารถเชื่อมต่อ');
     }
 
+    public function test_staff_view_logs_in_with_the_admin_account_and_picks_a_company()
+    {
+        $staffUser = ['id' => 0, 'name' => 'Master One', 'email' => 'master@test.local', 'role' => 'staff_view', 'role_label' => 'เจ้าหน้าที่ The Importer 168 (ผู้ดูแลระบบสูงสุด)', 'is_staff' => true, 'locale' => 'th', 'last_login_at' => null];
+        $company = $this->loginResponse()['company'];
+        Http::fake([
+            self::ADMIN . '/api/portal/employer/staff-login' => Http::sequence()
+                ->push(['message' => 'not_allowed'], 403)
+                ->push(['ok' => true, 'token' => 'staff-tok', 'expires_at' => now()->addHours(12)->toIso8601String(), 'user' => $staffUser, 'company' => null]),
+            self::ADMIN . '/api/portal/employer/companies*' => Http::response(['ok' => true, 'companies' => [
+                ['id' => 1, 'name' => 'แสงลินฟู้ดส์', 'name_en' => 'Saeng Lin Foods', 'status' => 'enable', 'working' => 10, 'total' => 12],
+                ['id' => 2, 'name' => 'บริษัท บี จำกัด', 'name_en' => '', 'status' => 'disable', 'working' => 0, 'total' => 3],
+            ]]),
+            self::ADMIN . '/api/portal/employer/company' => Http::sequence()
+                ->push(['message' => 'company_not_found'], 404)
+                ->push(['ok' => true, 'user' => $staffUser, 'company' => $company]),
+            self::ADMIN . '/api/portal/employer/dashboard' => Http::response($this->dashboard()),
+        ]);
+
+        $this->get('/staff/login')->assertOk()->assertSee('มุมมองนายจ้าง (เจ้าหน้าที่)');
+        $this->get('/login')->assertSee('เจ้าหน้าที่ The Importer 168 เข้าที่นี่');
+
+        // a plain member is refused with a clear message
+        $this->from('/staff/login')->post('/staff/login', ['email' => 'member@test.local', 'password' => 'x'])->assertRedirect('/staff/login');
+        $this->assertStringContainsString('ไม่มีสิทธิ์ใช้มุมมองนายจ้าง', session('errors')->first('email'));
+
+        // MasterAdmin lands on the company picker; data pages bounce there until a company is chosen
+        $this->post('/staff/login', ['email' => 'master@test.local', 'password' => 'MasterPass1'])->assertRedirect('/companies');
+        $this->get('/')->assertRedirect('/companies');
+        $this->get('/workers')->assertRedirect('/companies');
+        $this->get('/companies?q=' . urlencode('แสง'))->assertOk()->assertSee('แสงลินฟู้ดส์')->assertSee('บริษัท บี จำกัด')->assertSee('ยังไม่ได้เลือกบริษัท')->assertSee('มุมมองเจ้าหน้าที่');
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/companies') && $r->hasHeader('X-Employer-Token', 'staff-tok'));
+
+        // unknown company -> 404; a real one -> dashboard scoped to it, ribbon names the staff member
+        $this->post('/companies/999')->assertNotFound();
+        $this->post('/companies/1')->assertRedirect('/');
+        $this->get('/')->assertOk()->assertSee('กำลังดูในฐานะบริษัท แสงลินฟู้ดส์')->assertSee('เปลี่ยนบริษัท')->assertSee('Master One')->assertDontSee('บัญชีของฉัน');
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/employer/company') && $r['company_id'] === 1);
+
+        // employers (not staff) cannot open the picker
+        $this->post('/logout');
+        $this->fakeAll();
+        $this->login();
+        $this->get('/companies')->assertForbidden();
+    }
+
     public function test_password_links_and_forgot()
     {
         $this->fakeAll();
